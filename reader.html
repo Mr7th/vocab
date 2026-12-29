@@ -7,8 +7,8 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <title>学术工具 · 论文阅读器</title>
-<link rel="stylesheet" href="shared/theme.css?v=1798577456">
-<link rel="stylesheet" href="shared/reader.css?v=1798577456">
+<link rel="stylesheet" href="shared/theme.css?v=1798579028">
+<link rel="stylesheet" href="shared/reader.css?v=1798579028">
 </head>
 <body>
 
@@ -138,14 +138,14 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="shared/utils.js?v=1798577456"></script>
-<script src="shared/sync.js?v=1798577456"></script>
-<script src="shared/paper-repo.js?v=1798577456"></script>
-<script src="shared/pdf-viewer.js?v=1798577456"></script>
-<script src="shared/notes-panel.js?v=1798577456"></script>
-<script src="shared/folder-manager.js?v=1798577456"></script>
-<script src="shared/panel-manager.js?v=1798577456"></script>
-<script src="shared/close-reading.js?v=1798577456"></script>
+<script src="shared/utils.js?v=1798579028"></script>
+<script src="shared/sync.js?v=1798579028"></script>
+<script src="shared/paper-repo.js?v=1798579028"></script>
+<script src="shared/pdf-viewer.js?v=1798579028"></script>
+<script src="shared/notes-panel.js?v=1798579028"></script>
+<script src="shared/folder-manager.js?v=1798579028"></script>
+<script src="shared/panel-manager.js?v=1798579028"></script>
+<script src="shared/close-reading.js?v=1798579028"></script>
 <script>
 // ==================== DATA ====================
 const STORAGE_KEY = "fsi_papers_data";
@@ -465,7 +465,9 @@ PaperRepo.init({
     if (result.matched.length) _afterRepoPathChange(result.matched.map(m => m.id));
     const titles = {};
     PAPERS.forEach(p => { titles[p.id] = p.title + (p.year ? "（" + p.year + "）" : ""); });
-    return { result: result, titles: titles, notes: info.notes };
+    const similar = {};
+    result.unusedFiles.forEach(f => { const p = PaperRepo.findSimilar(PAPERS, f); if (p) similar[f] = p.title; });
+    return { result: result, titles: titles, similar: similar, notes: info.notes };
   },
   assign: (id, path) => {
     const p = PAPERS.find(x => x.id === id);
@@ -473,6 +475,19 @@ PaperRepo.init({
     _setRepoPath(p, path);
     _afterRepoPathChange([id]);
     showToast("✅ 已对应");
+  },
+  addFiles: (paths) => {
+    const used = new Set(PAPERS.map(p => p.repoPath).filter(Boolean));
+    const now = Date.now();
+    const added = paths.filter(path => !used.has(path)).map(path => Object.assign(
+      { id: uid(), journal: "", doi: "", tags: [], summary: "", sections: [], notes: [], hasPdf: true, repoPath: path, addedAt: now, updatedAt: now },
+      PaperRepo.describeFile(path)
+    ));
+    if (!added.length) return 0;
+    PAPERS = added.concat(PAPERS);
+    FolderManager.renderFolderTree(PAPERS); updateStats();
+    _afterRepoPathChange([]);
+    return added.length;
   }
 });
 
@@ -1854,8 +1869,8 @@ async function migratePdfsToNewScheme() {
   setTimeout(migratePdfsToNewScheme, 3000);
 })();
 </script>
-<script src="shared/reader-controls.js?v=1798577456"></script>
-<script src="shared/reader-tag-drag.js?v=1798577456"></script>
-<script src="shared/reader-experience.js?v=1798577456"></script>
+<script src="shared/reader-controls.js?v=1798579028"></script>
+<script src="shared/reader-tag-drag.js?v=1798579028"></script>
+<script src="shared/reader-experience.js?v=1798579028"></script>
 </body>
 </html>

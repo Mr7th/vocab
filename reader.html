@@ -1,0 +1,1861 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>学术工具 · 论文阅读器</title>
+<link rel="stylesheet" href="shared/theme.css?v=1798577456">
+<link rel="stylesheet" href="shared/reader.css?v=1798577456">
+</head>
+<body>
+
+<!-- Top Bar -->
+<div class="topbar">
+  <div class="nav-tabs" id="navTabs"></div>
+  <h1>📄 论文阅读器</h1>
+  <div class="search-area">
+    <span class="search-icon">🔍</span>
+    <input class="search-box" id="searchInput" placeholder="搜索标题、作者、关键词、#分类标签..." oninput="renderPaperList()">
+  </div>
+  <div class="stats">
+    <div class="stat-badge"><span id="statPapers">0</span>篇</div>
+    <div class="stat-badge"><span id="statNotes">0</span>笔记</div>
+  </div>
+  <div class="actions">
+    <button class="btn" onclick="openAddPaperModal()">+ 上传PDF</button>
+    <button class="btn" onclick="downloadAllPdfs()" title="批量下载所有 PDF 到本地">📥 下载全部PDF</button>
+    <div class="sep"></div>
+    <div id="syncButtonsArea" style="display:flex;gap:4px;align-items:center;"></div>
+  </div>
+</div>
+
+<!-- Main Layout -->
+<div class="container">
+  <div class="sidebar" id="paperSidebar">
+    <div id="folderTree"></div>
+    <div id="sortFilterBar"></div>
+    <div class="sidebar-divider"></div>
+    <div id="paperList" tabindex="0" aria-label="论文列表，可滚动"></div>
+    <div class="sidebar-add" onclick="openAddPaperModal()">+ 上传新论文</div>
+  </div>
+  <div id="sidebarResizeHandle" class="sidebar-resize-handle" role="separator" aria-label="调整论文列表宽度" aria-orientation="vertical" tabindex="0" title="拖动调整宽度，双击恢复默认；方向键微调"></div>
+  <div class="content" id="mainContent"></div>
+</div>
+
+<!-- Upload PDF Modal -->
+<div class="modal-overlay" id="addPaperModal">
+  <div class="modal" style="width:460px;">
+    <h3>📄 上传论文 PDF</h3>
+    <div class="pdf-upload-zone" id="pdfUploadZone" onclick="document.getElementById('apPdfFile').click()" style="padding:40px 20px;margin-bottom:12px">
+      <div style="font-size:36px;margin-bottom:8px">📎</div>
+      <div style="font-size:14px;font-weight:600">点击选择 PDF 文件</div>
+      <div style="font-size:11px;margin-top:4px;color:#64748b">或拖拽文件到此处，支持多选</div>
+    </div>
+    <input type="file" id="apPdfFile" accept=".pdf" style="display:none" onchange="handlePdfSelect(this)" multiple>
+    <div class="err" id="apError"></div>
+    <div class="modal-actions"><button class="btn" onclick="closeModal('addPaperModal')">取消</button></div>
+  </div>
+</div>
+
+<!-- Edit Paper Modal -->
+<div class="modal-overlay" id="editPaperModal">
+  <div class="modal" style="width:500px;">
+    <h3>✏️ 编辑论文信息</h3>
+    <div class="field"><label>标题 *</label><input id="epTitle"></div>
+    <div class="field"><label>作者</label><input id="epAuthors"></div>
+    <div class="field"><label>年份</label><input id="epYear" type="number"></div>
+    <div class="field"><label>期刊/会议</label><input id="epJournal"></div>
+    <div class="field"><label>DOI / URL</label><input id="epDoi"></div>
+    <div class="field"><label>关键词 (逗号分隔)</label><input id="epTags"></div>
+    <div class="field"><label>文件夹</label><select id="epFolder"></select></div>
+    <div class="err" id="epError"></div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('editPaperModal')">取消</button>
+      <button class="btn primary" onclick="submitEditPaper()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add Section Modal -->
+<div class="modal-overlay" id="addSectionModal">
+  <div class="modal">
+    <h3>📑 添加内容板块</h3>
+    <div class="field"><label>板块标题 *</label><input id="asTitle" placeholder="e.g. Methods, Key Findings"></div>
+    <div class="field"><label>图标</label><input id="asIcon" placeholder="emoji" maxlength="4" style="width:60px"></div>
+    <div class="field"><label>内容</label><textarea id="asContent" placeholder="板块内容..." style="min-height:100px"></textarea></div>
+    <div class="err" id="asError"></div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('addSectionModal')">取消</button>
+      <button class="btn primary" onclick="submitAddSection()">添加</button>
+    </div>
+  </div>
+</div>
+
+<!-- Sync Modal -->
+<div class="modal-overlay" id="syncModal">
+  <div class="modal" style="width:520px;">
+    <h3>☁️ 云同步设置</h3>
+    <div id="syncModalBody"></div>
+    <div id="paperRepoSettings"></div>
+    <div class="modal-actions"><button class="btn" onclick="closeModal('syncModal')">关闭</button></div>
+  </div>
+</div>
+
+<!-- Add Word Modal -->
+<div class="modal-overlay" id="addWordModal">
+  <div class="modal">
+    <h3>📚 添加到词库</h3>
+    <div class="field"><label>英文单词/短语 *</label><input id="awWord"></div>
+    <div class="field"><label>中文释义 *</label><input id="awMeaning"></div>
+    <div class="field"><label>例句/语境</label><input id="awContext"></div>
+    <div class="field"><label>词库分类</label><select id="awCategory"></select></div>
+    <div class="err" id="awError"></div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('addWordModal')">取消</button>
+      <button class="btn green" onclick="submitAddWord()">📚 添加</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add Reference Modal -->
+<div class="modal-overlay" id="addRefModal">
+  <div class="modal">
+    <h3 id="addRefModalTitle">添加引用文章</h3>
+    <div class="field"><label>文章标题 *</label><input id="arTitle" placeholder="Paper title..."></div>
+    <div class="field"><label>作者</label><input id="arAuthors" placeholder="Authors (optional)"></div>
+    <div class="field"><label>年份</label><input id="arYear" type="number" placeholder="2024"></div>
+    <div class="field"><label>链接 (URL)</label><input id="arUrl" placeholder="https://... (留空自动生成Scholar链接)"></div>
+    <div class="err" id="arError"></div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('addRefModal')">取消</button>
+      <button class="btn green" onclick="submitAddRef()">✅ 添加</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="shared/utils.js?v=1798577456"></script>
+<script src="shared/sync.js?v=1798577456"></script>
+<script src="shared/paper-repo.js?v=1798577456"></script>
+<script src="shared/pdf-viewer.js?v=1798577456"></script>
+<script src="shared/notes-panel.js?v=1798577456"></script>
+<script src="shared/folder-manager.js?v=1798577456"></script>
+<script src="shared/panel-manager.js?v=1798577456"></script>
+<script src="shared/close-reading.js?v=1798577456"></script>
+<script>
+// ==================== DATA ====================
+const STORAGE_KEY = "fsi_papers_data";
+const PAPERS_GIST_FILE = "fsi_papers_sync.json";
+const VOCAB_GIST_FILE = "fsi_vocab_sync.json";
+const PDF_DB_NAME = "fsi_pdf_store";
+const PDF_DB_VER = 1;
+
+// ==PAPERS_DEFAULT_DATA_BEGIN==
+// 新用户的论文库从空开始；已有论文在 localStorage 和同步 Gist 里，不受影响。
+const DEFAULT_PAPERS = [];
+// ==PAPERS_DEFAULT_DATA_END==
+
+const DELETED_IDS_KEY = "fsi_papers_deleted_ids";
+
+function getDeletedIds() {
+  try { return JSON.parse(localStorage.getItem(DELETED_IDS_KEY) || "[]"); } catch(e) { return []; }
+}
+function saveDeletedIds(ids) {
+  // 最多保留 200 条删除记录
+  localStorage.setItem(DELETED_IDS_KEY, JSON.stringify(ids.slice(-200)));
+}
+
+function loadPapers() {
+  let papers = [];
+  try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) papers = JSON.parse(raw); } catch(e) {}
+  const ids = new Set(papers.map(p => p.id));
+  const deletedIds = new Set(getDeletedIds());
+  // 只添加未被用户主动删除过的默认论文
+  DEFAULT_PAPERS.forEach(dp => { if (!ids.has(dp.id) && !deletedIds.has(dp.id)) papers.push(JSON.parse(JSON.stringify(dp))); });
+  return papers;
+}
+function savePapers(d) { localStorage.setItem(STORAGE_KEY, JSON.stringify(d)); }
+
+let PAPERS = loadPapers();
+savePapers(PAPERS);
+window._PAPERS_REF = PAPERS; // for FolderManager access
+let currentPaperId = null, editPaperId = null;
+
+// ==================== IndexedDB ====================
+function openPdfDB() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(PDF_DB_NAME, PDF_DB_VER);
+    r.onupgradeneeded = e => e.target.result.createObjectStore("pdfs");
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function savePdfBlob(id, blob) { const db = await openPdfDB(); return new Promise((res,rej) => { const tx = db.transaction("pdfs","readwrite"); tx.objectStore("pdfs").put(blob,id); tx.oncomplete=res; tx.onerror=()=>rej(tx.error); }); }
+async function loadPdfBlob(id) { const db = await openPdfDB(); return new Promise((res,rej) => { const tx = db.transaction("pdfs","readonly"); const r = tx.objectStore("pdfs").get(id); r.onsuccess=()=>res(r.result||null); r.onerror=()=>rej(r.error); }); }
+async function deletePdfBlob(id) { try { const db = await openPdfDB(); db.transaction("pdfs","readwrite").objectStore("pdfs").delete(id); } catch(e){} }
+
+// ==================== PDF Cloud Sync (Gist) ====================
+// Upload PDF as base64 to Gist so all devices can access it
+var PDF_MAX_SIZE = 25 * 1024 * 1024; // 25MB max
+
+// ── PDF 云同步 v2 ─────────────────────────────────────
+// 架构：每个 PDF 存为独立的私密（secret）Gist。
+// 2026-11-12 实测：secret gist 的 raw_url 同样返回 Access-Control-Allow-Origin: *，
+// 从 mr7th.github.io 直接 fetch 返回 200，不需要再用 public gist。
+// paper.pdfGistId 记录该 PDF 的 Gist ID
+// 下载时通过 raw_url 直接获取（secret gist 同样无需认证、允许跨域）
+
+function _blobToBase64(blob) {
+  return new Promise(function(resolve) {
+    var ab = blob.arrayBuffer ? blob.arrayBuffer() : new Response(blob).arrayBuffer();
+    ab.then(function(buf) {
+      var bytes = new Uint8Array(buf);
+      var binary = "";
+      var chunkSize = 8192;
+      for (var i = 0; i < bytes.length; i += chunkSize) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+      }
+      resolve(btoa(binary));
+    });
+  });
+}
+
+function _base64ToBlob(b64) {
+  var binary = atob(b64);
+  var bytes = new Uint8Array(binary.length);
+  for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type: "application/pdf" });
+}
+
+async function uploadPdfToGist(paperId, blob) {
+  if (!isGHConnected()) return;
+  if (blob.size > PDF_MAX_SIZE) {
+    showToast("⚠ PDF 太大 (" + (blob.size/1024/1024).toFixed(1) + "MB)，超过 25MB 限制", 5000);
+    return;
+  }
+  try {
+    var b64 = await _blobToBase64(blob);
+    var mb = (b64.length / 1024 / 1024).toFixed(1);
+    console.log("[pdf-sync] Uploading PDF for " + paperId + " (" + mb + " MB b64)");
+
+    var paper = PAPERS.find(function(p) { return p.id === paperId; });
+    var isUpdate = !!(paper && paper.pdfGistId);
+    var finalGistId = "";
+
+    // 如果已有 pdfGistId，更新现有 Gist
+    if (isUpdate) {
+      await ghAPI("https://api.github.com/gists/" + paper.pdfGistId, {
+        method: "PATCH",
+        body: JSON.stringify({ files: { "pdf.b64": { content: b64 } } })
+      });
+      finalGistId = paper.pdfGistId;
+      console.log("[pdf-sync] ✅ Updated existing PDF gist: " + finalGistId);
+    } else {
+      // 创建新的私密 Gist（不出现在公开列表里，拿到链接才能读）
+      var gist = await ghAPI("https://api.github.com/gists", {
+        method: "POST",
+        body: JSON.stringify({
+          description: "FSI PDF: " + paperId,
+          public: false,
+          files: { "pdf.b64": { content: b64 } }
+        })
+      });
+      // 保存 Gist ID 到论文元数据
+      if (paper) {
+        paper.pdfGistId = gist.id;
+        paper.updatedAt = Date.now();
+        savePapers(PAPERS);
+      }
+      finalGistId = gist.id;
+      console.log("[pdf-sync] ✅ Created PDF gist: " + finalGistId);
+    }
+
+    // 清理旧方案（主 Gist 里的 fsi_pdf_xxx.b64 文件）
+    _cleanupOldPdfFile(paperId);
+
+    // Toast 明确显示 gist id 前 8 位，方便 F12 / gist.github.com 核对
+    var shortId = finalGistId ? finalGistId.slice(0,8) : "?";
+    showToast("☁️ PDF 已" + (isUpdate ? "更新" : "上传") + " · " + mb + "MB · gist:" + shortId + "…");
+  } catch(e) {
+    console.warn("[pdf-sync] Upload failed:", e);
+    showToast("⚠ PDF 云端同步失败: " + e.message, 4000);
+  }
+}
+
+// 清理旧方案遗留的 PDF 文件（不影响功能，静默清理）
+async function _cleanupOldPdfFile(paperId) {
+  try {
+    var gistId = getGHGistId();
+    var fileName = "fsi_pdf_" + paperId + ".b64";
+    var gist = await ghAPI("https://api.github.com/gists/" + gistId);
+    if (gist.files[fileName]) {
+      var files = {};
+      files[fileName] = null;
+      await ghAPI("https://api.github.com/gists/" + gistId, {
+        method: "PATCH",
+        body: JSON.stringify({ files: files })
+      });
+      console.log("[pdf-sync] Cleaned up old file: " + fileName);
+    }
+  } catch(e) { /* ignore cleanup errors */ }
+}
+
+async function downloadPdfFromGist(paperId) {
+  if (!isGHConnected()) return null;
+  var paper = PAPERS.find(function(p) { return p.id === paperId; });
+
+  // ── 新方案：独立 Gist ──
+  if (paper && paper.pdfGistId) {
+    try {
+      console.log("[pdf-sync] Fetching PDF gist: " + paper.pdfGistId);
+      var gist = await ghAPI("https://api.github.com/gists/" + paper.pdfGistId);
+      var file = gist.files["pdf.b64"];
+      if (!file) { console.warn("[pdf-sync] pdf.b64 not found in gist"); return null; }
+
+      var b64;
+      if (file.truncated) {
+        // 文件 >1MB（大多数 PDF），用 raw_url（secret gist 的 raw_url 也无需认证、允许跨域）
+        console.log("[pdf-sync] File truncated, fetching raw_url...");
+        var resp = await fetch(file.raw_url, { cache: "no-store" });
+        if (!resp.ok) { console.warn("[pdf-sync] raw_url HTTP " + resp.status); return null; }
+        b64 = await resp.text();
+      } else {
+        // 文件 <1MB，API 直接返回了内容
+        b64 = file.content;
+      }
+
+      console.log("[pdf-sync] Downloaded " + (b64.length / 1024 / 1024).toFixed(1) + " MB b64");
+      var blob = _base64ToBlob(b64);
+      await savePdfBlob(paperId, blob);
+      console.log("[pdf-sync] ✅ Cached locally: " + paperId);
+      return blob;
+    } catch(e) {
+      console.warn("[pdf-sync] Download from PDF gist failed:", e);
+      return null;
+    }
+  }
+
+  // ── 旧方案兼容：主 Gist 里的 fsi_pdf_xxx.b64 ──
+  try {
+    var gistId = getGHGistId();
+    var fileName = "fsi_pdf_" + paperId + ".b64";
+    var mainGist = await ghAPI("https://api.github.com/gists/" + gistId);
+    var oldFile = mainGist.files[fileName];
+    if (!oldFile) return null;
+
+    console.log("[pdf-sync] Found old-style PDF, migrating...");
+    var b64Old;
+    if (oldFile.truncated) {
+      // 旧方案的 raw_url 可能因 CORS 失败，但还是试试
+      var resp2 = await fetch(oldFile.raw_url, { cache: "no-store" });
+      if (!resp2.ok) {
+        console.warn("[pdf-sync] Old raw_url failed (CORS?), HTTP " + resp2.status);
+        return null;
+      }
+      b64Old = await resp2.text();
+    } else {
+      b64Old = oldFile.content;
+    }
+
+    var blobOld = _base64ToBlob(b64Old);
+    await savePdfBlob(paperId, blobOld);
+    // 自动迁移到新方案
+    uploadPdfToGist(paperId, blobOld);
+    return blobOld;
+  } catch(e) {
+    console.warn("[pdf-sync] Old-style download failed:", e);
+    return null;
+  }
+}
+
+async function deletePdfFromGist(paperId) {
+  if (!isGHConnected()) return;
+  var paper = PAPERS.find(function(p) { return p.id === paperId; });
+
+  // 删除独立 PDF Gist
+  if (paper && paper.pdfGistId) {
+    try {
+      await ghAPI("https://api.github.com/gists/" + paper.pdfGistId, { method: "DELETE" });
+      console.log("[pdf-sync] Deleted PDF gist: " + paper.pdfGistId);
+    } catch(e) { console.warn("[pdf-sync] Delete PDF gist failed:", e); }
+  }
+
+  // 清理旧方案文件
+  _cleanupOldPdfFile(paperId);
+}
+
+// ==================== 论文仓库（设置与读取在 shared/paper-repo.js）====================
+// paper.repoPath 是 PDF 在仓库里的路径；undefined = 没对应过，"" = 用户清除过
+function paperHasPdf(p) { return !!(p.hasPdf || p.pdfUrl || p.repoPath); }
+
+// 从云端取 PDF：先仓库，后 Gist。返回 { blob, error }，error 是给用户看的原因。
+// 同步刷新会重画页面，正在下载的论文不重复下载。
+const _cloudPdfInFlight = {};
+function fetchCloudPdf(paper) {
+  if (!_cloudPdfInFlight[paper.id]) {
+    _cloudPdfInFlight[paper.id] = _fetchCloudPdf(paper).finally(() => { delete _cloudPdfInFlight[paper.id]; });
+  }
+  return _cloudPdfInFlight[paper.id];
+}
+async function _fetchCloudPdf(paper) {
+  let error = "";
+  if (paper.repoPath) {
+    try {
+      const blob = await PaperRepo.fetchPdf(paper.repoPath);
+      try { await savePdfBlob(paper.id, blob); } catch(e) { console.warn("[paper-repo] cache failed:", e); }
+      return { blob: blob, error: "" };
+    } catch(e) {
+      console.warn("[paper-repo]", e.code, e.message);
+      error = e.message;
+      if (e.code === "notconfigured") error += "。点右上角 ⚙ 填写后就能打开这篇。";
+    }
+  }
+  const blob = await downloadPdfFromGist(paper.id);
+  if (blob && error && PaperRepo.isConfigured()) showToast("⚠ 论文仓库没读到，已改用 Gist：" + error, 5000);
+  return { blob: blob, error: blob ? "" : error };
+}
+
+// 每篇 PDF 的大小，用来和仓库文件比对。只读本地缓存和 Gist 列表，不下载 PDF。
+async function collectPdfSizes() {
+  const sizes = {}, notes = [];
+  for (const p of PAPERS.slice()) {
+    const blob = await loadPdfBlob(p.id).catch(() => null);
+    if (blob) sizes[p.id] = { exact: blob.size };
+  }
+  if (isGHConnected() && PAPERS.some(p => p.pdfGistId && !sizes[p.id])) {
+    try {
+      const byGist = {};
+      for (let page = 1; page <= 30; page++) {
+        const gists = await ghAPI("https://api.github.com/gists?per_page=100&page=" + page);
+        gists.forEach(g => { if (g.files["pdf.b64"]) byGist[g.id] = g.files["pdf.b64"].size; });
+        if (gists.length < 100) break;
+      }
+      PAPERS.forEach(p => { if (!sizes[p.id] && byGist[p.pdfGistId]) sizes[p.id] = { b64: byGist[p.pdfGistId] }; });
+    } catch(e) {
+      notes.push("没能读到 Gist 里的文件大小，部分论文只按文件名对应。");
+    }
+  }
+  return { sizes: sizes, notes: notes };
+}
+
+function _setRepoPath(p, path) {
+  // 首次对应不改 updatedAt，免得盖掉其他设备上还没同步的编辑
+  if (p.repoPath !== undefined) p.updatedAt = Date.now();
+  p.repoPath = path;
+}
+function _afterRepoPathChange(ids) {
+  savePapers(PAPERS); window._PAPERS_REF = PAPERS;
+  renderPaperList();
+  if (ids.includes(currentPaperId) && !document.querySelector("#pdfPages canvas")) renderPaperDetail(currentPaperId);
+  debouncedPush("对应论文仓库文件");
+}
+
+PaperRepo.init({
+  runMatch: async () => {
+    const files = await PaperRepo.listPdfs();
+    const info = await collectPdfSizes();
+    if (files.truncated) info.notes.push("仓库文件太多，GitHub 只返回了一部分。");
+    // 下面没有 await：同步轮询可能替换 PAPERS，要在同一刻计算并写回
+    const result = PaperRepo.matchPapers(PAPERS, files, info.sizes);
+    result.matched.forEach(m => _setRepoPath(PAPERS.find(p => p.id === m.id), m.path));
+    if (result.matched.length) _afterRepoPathChange(result.matched.map(m => m.id));
+    const titles = {};
+    PAPERS.forEach(p => { titles[p.id] = p.title + (p.year ? "（" + p.year + "）" : ""); });
+    return { result: result, titles: titles, notes: info.notes };
+  },
+  assign: (id, path) => {
+    const p = PAPERS.find(x => x.id === id);
+    if (!p) return;
+    _setRepoPath(p, path);
+    _afterRepoPathChange([id]);
+    showToast("✅ 已对应");
+  }
+});
+
+// ==================== MERGE ====================
+function mergePapers(local, remote) {
+  if (!remote || !Array.isArray(remote)) return local;
+  const merged = JSON.parse(JSON.stringify(local));
+  remote.forEach(rp => {
+    const lp = merged.find(p => p.id === rp.id);
+    if (lp) {
+      // Ensure arrays exist before merging
+      if (!lp.notes) lp.notes = [];
+      if (!lp.sections) lp.sections = [];
+      if (!lp.references) lp.references = [];
+      if (!lp.citations) lp.citations = [];
+      // Merge notes (additive by id)
+      (rp.notes||[]).forEach(rn => { if (!lp.notes.some(ln => ln.id === rn.id)) lp.notes.push(rn); });
+      lp.notes.sort((a,b) => (a.ts||0) - (b.ts||0));
+      // Merge sections (additive by title+content hash to avoid false dedup)
+      (rp.sections||[]).forEach(rs => {
+        if (!lp.sections.some(ls => ls.title === rs.title && ls.content === rs.content)) lp.sections.push(rs);
+      });
+      // Merge references and citations (additive by doi/title)
+      (rp.references||[]).forEach(rr => {
+        var key = rr.doi || rr.title || "";
+        if (key && !lp.references.some(lr => (lr.doi || lr.title || "") === key)) lp.references.push(rr);
+      });
+      (rp.citations||[]).forEach(rc => {
+        var key = rc.doi || rc.title || "";
+        if (key && !lp.citations.some(lc => (lc.doi || lc.title || "") === key)) lp.citations.push(rc);
+      });
+      // Tags & categoryTags: merge independently of timestamp (take union)
+      if (rp.tags && rp.tags.length) {
+        if (!lp.tags) lp.tags = [];
+        rp.tags.forEach(t => { if (!lp.tags.includes(t)) lp.tags.push(t); });
+      }
+      if (rp.categoryTags && rp.categoryTags.length) {
+        if (!lp.categoryTags) lp.categoryTags = [];
+        rp.categoryTags.forEach(t => { if (!lp.categoryTags.includes(t)) lp.categoryTags.push(t); });
+      }
+      // readingLevel & readingReason: take non-null, prefer newer
+      var rTime = rp.updatedAt||0, lTime = lp.updatedAt||0;
+      if (!lp.readingLevel && rp.readingLevel) lp.readingLevel = rp.readingLevel;
+      if (!lp.readingReason && rp.readingReason) lp.readingReason = rp.readingReason;
+      // repoPath: 本地从没设过就直接采用远端的；空字符串表示用户清除过，只能被更新的远端覆盖
+      if (lp.repoPath === undefined && rp.repoPath) lp.repoPath = rp.repoPath;
+      // If remote is newer, overwrite scalar fields
+      if (rTime > lTime) {
+        console.log("[merge] 📥 远端更新: " + rp.id + " (remote:" + new Date(rTime).toLocaleString() + " > local:" + new Date(lTime).toLocaleString() + ")");
+        // All editable scalar fields — use rp[k] !== undefined to allow empty string overwrites
+        ["title","summary","authors","journal","doi","year","folderId","pdfGistId","repoPath","readingLevel","readingReason","abstractEn","abstractZh"].forEach(k => {
+          if (rp[k] !== undefined) lp[k] = rp[k];
+        });
+        // pdfUrl: only sync if local doesn't have a user-uploaded blob
+        if (rp.pdfUrl !== undefined && !lp.hasPdf) lp.pdfUrl = rp.pdfUrl;
+        // hasPdf: only set to true, never false (blob may exist on other device)
+        if (rp.hasPdf) lp.hasPdf = true;
+        // Carry over the newer timestamp
+        lp.updatedAt = rp.updatedAt;
+      }
+    } else {
+      // 只添加本地不存在且未被删除的远端论文
+      merged.push(JSON.parse(JSON.stringify(rp)));
+    }
+  });
+  return merged;
+}
+
+// ==================== EXPORT / BACKUP ====================
+async function downloadPdf(paperId) {
+  var p = PAPERS.find(x => x.id === paperId);
+  if (!p) return;
+  if (!paperHasPdf(p)) { showToast("⚠️ 该论文没有 PDF"); return; }
+  try {
+    showToast("📥 正在准备下载...");
+    var blob = await loadPdfBlob(paperId);
+    if (!blob) blob = (await fetchCloudPdf(p)).blob;
+    if (!blob) { showToast("⚠️ 未找到 PDF 数据"); return; }
+    var safeName = (p.authors ? p.authors.split(",")[0].trim().split(" ").pop() : "paper") +
+      (p.year ? "_" + p.year : "") + "_" +
+      (p.title || "untitled").replace(/[^a-zA-Z0-9\u4e00-\u9fff]+/g, "_").slice(0, 60) + ".pdf";
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = safeName;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast("✅ 已下载: " + safeName);
+  } catch(e) { showToast("❌ 下载失败: " + e.message); }
+}
+
+async function downloadAllPdfs() {
+  var pdfPapers = PAPERS.filter(p => p.hasPdf || p.pdfUrl);
+  if (!pdfPapers.length) { showToast("⚠️ 没有可下载的 PDF"); return; }
+  showToast("📥 开始批量下载 " + pdfPapers.length + " 篇 PDF...");
+  var ok = 0, fail = 0;
+  for (var p of pdfPapers) {
+    try {
+      var blob = await loadPdfBlob(p.id);
+      if (!blob) { fail++; continue; }
+      var safeName = (p.authors ? p.authors.split(",")[0].trim().split(" ").pop() : "paper") +
+        (p.year ? "_" + p.year : "") + "_" +
+        (p.title || "untitled").replace(/[^a-zA-Z0-9\u4e00-\u9fff]+/g, "_").slice(0, 60) + ".pdf";
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url; a.download = safeName;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      ok++;
+      await new Promise(r => setTimeout(r, 500)); // 间隔避免浏览器拦截
+    } catch(e) { fail++; console.warn("Download fail:", p.id, e); }
+  }
+  showToast("✅ 下载完成: " + ok + " 篇成功" + (fail ? ", " + fail + " 篇失败" : ""));
+}
+
+// ==================== SYNC ====================
+registerSyncApp({
+  id: "papers", gistFile: PAPERS_GIST_FILE, syncTsKey: "fsi_papers_last_sync_ts",
+  createGistDescription: "FSI Paper Reader Sync",
+  getLocalData: () => {
+    // Include close-reading cache in sync data
+    let crCache = {};
+    try { crCache = JSON.parse(localStorage.getItem("fsi_cr_cache") || "{}"); } catch(e) {}
+    return { papers: PAPERS, folders: FolderManager.getFolders(), closeReading: crCache, deletedIds: getDeletedIds() };
+  },
+  applyRemoteData: (remote) => {
+    // 合并删除列表：本地 + 远端取并集
+    if (remote.deletedIds && Array.isArray(remote.deletedIds)) {
+      var localDel = getDeletedIds();
+      var merged = [...new Set([...localDel, ...remote.deletedIds])];
+      saveDeletedIds(merged);
+    }
+    var allDeletedIds = new Set(getDeletedIds());
+    if (remote.papers) {
+      // 合并前过滤掉已删除的论文
+      var remotePapers = remote.papers.filter(function(p) { return !allDeletedIds.has(p.id); });
+      PAPERS = mergePapers(PAPERS, remotePapers);
+      // 本地也过滤掉已删除的
+      PAPERS = PAPERS.filter(function(p) { return !allDeletedIds.has(p.id); });
+    }
+    if (remote.folders) FolderManager.loadFolders(FolderManager.mergeFolders(FolderManager.getFolders(), remote.folders));
+    // Merge close-reading cache: keep local entries, add remote ones that are missing or newer
+    if (remote.closeReading) {
+      let localCR = {};
+      try { localCR = JSON.parse(localStorage.getItem("fsi_cr_cache") || "{}"); } catch(e) {}
+      for (const paperId in remote.closeReading) {
+        if (!localCR[paperId] || localCR[paperId].length < remote.closeReading[paperId].length) {
+          localCR[paperId] = remote.closeReading[paperId];
+        }
+      }
+      try { localStorage.setItem("fsi_cr_cache", JSON.stringify(localCR)); } catch(e) {}
+    }
+    savePapers(PAPERS); window._PAPERS_REF = PAPERS;
+  },
+  onSyncComplete: () => {
+    FolderManager.renderFolderTree(PAPERS);
+    renderPaperList(); updateStats();
+    if (currentPaperId) {
+      const p = PAPERS.find(x => x.id === currentPaperId);
+      if (p) {
+        // Update paper header (tags, readingLevel, reason, abstract) without destroying PDF viewer
+        const headerEl = document.querySelector(".paper-header");
+        if (headerEl) {
+          // Re-render the full detail view to pick up synced changes
+          renderPaperDetail(currentPaperId);
+        }
+        NotesPanel.loadNotes(p.id, p.notes || [], {title: p.title, authors: p.authors, year: p.year});
+        PdfViewer.renderHighlights((p.notes||[]).filter(n => n.highlightRects).map(n => ({
+          pageNum: n.pageNum, rects: n.highlightRects, color: n.color || "rgba(251,191,36,0.3)"
+        })));
+        if (window.CloseReading) { CloseReading.loadPaper(currentPaperId); CloseReading.renderPanel(); }
+      }
+    }
+  }
+});
+
+// ==================== VOCAB BRIDGE ====================
+async function loadVocabCategories() {
+  if (!isGHConnected()) return [];
+  try { const g = await ghAPI("https://api.github.com/gists/"+getGHGistId()); const f=g.files[VOCAB_GIST_FILE]; return f ? JSON.parse(f.content).vocab||[] : []; } catch(e) { return []; }
+}
+async function addWordToVocab(word,meaning,ctx,catId) {
+  if (!isGHConnected()) throw new Error("需先连接云同步");
+  const gid=getGHGistId(), g=await ghAPI("https://api.github.com/gists/"+gid), f=g.files[VOCAB_GIST_FILE];
+  if (!f) throw new Error("词库不存在"); const d=JSON.parse(f.content), c=(d.vocab||[]).find(x=>x.id===catId);
+  if (!c) throw new Error("分类不存在"); if (c.words.some(w=>w[0].toLowerCase()===word.toLowerCase())) throw new Error("已存在: "+word);
+  c.words.push([word,meaning,ctx]); d.ts=Date.now();
+  await ghAPI("https://api.github.com/gists/"+gid,{method:"PATCH",body:JSON.stringify({files:{[VOCAB_GIST_FILE]:{content:JSON.stringify(d)}}})});
+}
+
+// ==================== UI ====================
+function updateStats() {
+  document.getElementById("statPapers").textContent = PAPERS.length;
+  document.getElementById("statNotes").textContent = PAPERS.reduce((s,p) => s + (p.notes||[]).length, 0);
+}
+
+// ==================== INLINE EDITING (tags, level, reason, summary) ====================
+function _savePaperField(paperId, field, value) {
+  var p = PAPERS.find(x => x.id === paperId); if (!p) return;
+  p[field] = value; p.updatedAt = Date.now();
+  savePapers(PAPERS); window._PAPERS_REF = PAPERS;
+  renderSortFilterBar(); renderPaperList();
+  debouncedPush("编辑" + field);
+}
+
+// --- Category Tags ---
+function removeTag(paperId, tag) {
+  var p = PAPERS.find(x => x.id === paperId); if (!p) return;
+  p.categoryTags = (p.categoryTags||[]).filter(t => t !== tag);
+  p.updatedAt = Date.now(); savePapers(PAPERS); window._PAPERS_REF = PAPERS;
+  renderSortFilterBar(); renderPaperList(); renderPaperDetail(paperId);
+  debouncedPush("删除标签");
+}
+
+function openAddTagDialog(paperId) {
+  // Remove old dialog if exists
+  document.getElementById("addTagDialog")?.remove();
+  var p = PAPERS.find(x => x.id === paperId); if (!p) return;
+  var existing = p.categoryTags || [];
+  var allTags = {};
+  PAPERS.forEach(pp => (pp.categoryTags||[]).forEach(t => { allTags[t] = (allTags[t]||0) + 1; }));
+  var available = Object.entries(allTags).filter(([t]) => !existing.includes(t)).sort((a,b) => b[1] - a[1]);
+
+  var overlay = document.createElement("div");
+  overlay.className = "modal-overlay"; overlay.id = "addTagDialog";
+  overlay.style.display = "flex";
+  var html = '<div class="modal" style="width:380px">';
+  html += '<h3>添加标签</h3>';
+  // Show current tags
+  if (existing.length) {
+    html += '<div class="field"><label>当前标签</label><div class="existing-tags-pick">';
+    existing.forEach(t => { html += '<span class="pick-tag-chip active">#'+esc(t)+'</span>'; });
+    html += '</div></div>';
+  }
+  html += '<div class="field"><label>输入新标签（逗号分隔可批量添加）</label><div style="display:flex;gap:6px"><input id="newTagInput" placeholder="标签1, 标签2, ..." style="flex:1" onkeydown="if(event.key===\'Enter\')confirmAddTag(\''+paperId+'\')"><button class="btn primary" onclick="confirmAddTag(\''+paperId+'\')">添加</button></div></div>';
+  if (available.length) {
+    html += '<div class="field"><label>点选已有标签（可多选）</label><div class="existing-tags-pick" id="pickTagsArea">';
+    available.forEach(([tag, count]) => {
+      html += '<span class="pick-tag-chip" onclick="pickExistingTag(\''+paperId+'\',\''+esc(tag).replace(/'/g,"\\'")+'\')">#'+esc(tag)+' <small>'+count+'</small></span>';
+    });
+    html += '</div></div>';
+  }
+  html += '<div class="modal-actions"><button class="btn" onclick="closeAddTagDialog(\''+paperId+'\')">完成</button></div>';
+  html += '</div>';
+  overlay.innerHTML = html;
+  document.body.appendChild(overlay);
+  setTimeout(() => document.getElementById("newTagInput").focus(), 50);
+}
+
+function confirmAddTag(paperId) {
+  var input = document.getElementById("newTagInput");
+  var tags = input.value.split(",").map(t => t.trim()).filter(Boolean);
+  if (!tags.length) return;
+  var p = PAPERS.find(x => x.id === paperId); if (!p) return;
+  if (!p.categoryTags) p.categoryTags = [];
+  tags.forEach(tag => { if (!p.categoryTags.includes(tag)) p.categoryTags.push(tag); });
+  p.updatedAt = Date.now(); savePapers(PAPERS); window._PAPERS_REF = PAPERS;
+  renderSortFilterBar(); renderPaperList();
+  // Refresh dialog to show updated state
+  openAddTagDialog(paperId);
+  debouncedPush("添加标签");
+}
+
+function pickExistingTag(paperId, tag) {
+  var p = PAPERS.find(x => x.id === paperId); if (!p) return;
+  if (!p.categoryTags) p.categoryTags = [];
+  if (!p.categoryTags.includes(tag)) p.categoryTags.push(tag);
+  p.updatedAt = Date.now(); savePapers(PAPERS); window._PAPERS_REF = PAPERS;
+  renderSortFilterBar(); renderPaperList();
+  // Refresh dialog to show updated state
+  openAddTagDialog(paperId);
+  debouncedPush("添加标签");
+}
+
+function closeAddTagDialog(paperId) {
+  document.getElementById("addTagDialog")?.remove();
+  renderPaperDetail(paperId);
+}
+
+// --- Reading Level ---
+function cycleReadingLevel(paperId) {
+  var p = PAPERS.find(x => x.id === paperId); if (!p) return;
+  var levels = [null, "skim", "careful", "deep"];
+  var idx = levels.indexOf(p.readingLevel || null);
+  p.readingLevel = levels[(idx + 1) % levels.length];
+  p.updatedAt = Date.now(); savePapers(PAPERS); window._PAPERS_REF = PAPERS;
+  renderSortFilterBar(); renderPaperList(); renderPaperDetail(paperId);
+  debouncedPush("修改阅读等级");
+}
+
+// --- Inline text editing (reason, summary) ---
+function inlineEdit(paperId, field, el) {
+  if (el.querySelector("textarea, input")) return; // already editing
+  var p = PAPERS.find(x => x.id === paperId); if (!p) return;
+  var oldVal = p[field] || "";
+  var isMultiline = (field === "summary" || field === "abstractEn" || field === "abstractZh");
+  var tag = isMultiline ? "textarea" : "input";
+  var inputEl = document.createElement(tag);
+  inputEl.className = "inline-edit-input";
+  inputEl.value = oldVal;
+  if (isMultiline) { inputEl.style.minHeight = "120px"; inputEl.style.resize = "vertical"; inputEl.style.lineHeight = "1.6"; }
+  el.textContent = "";
+  el.appendChild(inputEl);
+  inputEl.focus();
+
+  function save() {
+    var newVal = inputEl.value.trim();
+    _savePaperField(paperId, field, newVal || null);
+    renderPaperDetail(paperId);
+  }
+  inputEl.addEventListener("blur", save);
+  inputEl.addEventListener("keydown", function(e) {
+    if (e.key === "Escape") { renderPaperDetail(paperId); }
+    if (e.key === "Enter" && !isMultiline) { e.preventDefault(); save(); }
+    if (e.key === "Enter" && e.ctrlKey && isMultiline) { e.preventDefault(); save(); }
+  });
+}
+
+var _currentSort = "manual"; // manual|year|author|journal|level|title
+var _currentFilterTags = []; // array of selected tags (AND/intersection logic)
+var _currentFilterValue = null; // dynamic: matches _currentSort — year=YYYY / author=Surname / journal=name / level=skim|careful|deep
+
+function _getReadingLevelBadge(level) {
+  if (level === "deep") return '<span class="rl-badge rl-deep">精读</span>';
+  if (level === "careful") return '<span class="rl-badge rl-careful">细读</span>';
+  if (level === "skim") return '<span class="rl-badge rl-skim">粗读</span>';
+  return '';
+}
+
+function _sortPapers(papers, sortBy) {
+  if (sortBy === "manual") return papers;
+  var sorted = papers.slice();
+  switch(sortBy) {
+    case "year": sorted.sort((a,b) => (b.year||0) - (a.year||0)); break;
+    case "author": sorted.sort((a,b) => (a.authors||"").localeCompare(b.authors||"")); break;
+    case "journal": sorted.sort((a,b) => (a.journal||"").localeCompare(b.journal||"")); break;
+    case "title": sorted.sort((a,b) => (a.title||"").localeCompare(b.title||"")); break;
+    case "level":
+      var order = {deep:0, careful:1, skim:2};
+      sorted.sort((a,b) => (order[a.readingLevel]??3) - (order[b.readingLevel]??3));
+      break;
+  }
+  return sorted;
+}
+
+function _getAllCategoryTags() {
+  var tags = {};
+  PAPERS.forEach(p => (p.categoryTags||[]).forEach(t => { tags[t] = (tags[t]||0) + 1; }));
+  return Object.entries(tags).sort((a,b) => b[1] - a[1]);
+}
+
+// Extract surname of first author for grouping (e.g., "An Wang, Kit Pan Wong" → "Wang")
+function _getFirstAuthorSurname(authorStr) {
+  if (!authorStr) return "";
+  var first = String(authorStr).split(/[,&]| and /)[0].trim();
+  var parts = first.split(/\s+/);
+  return parts[parts.length - 1] || first;
+}
+
+// Returns [prefixLabel, [[value,displayLabel],...]] for right-side filter dropdown, or null if no filter applies
+function _getFilterOptions(sortBy) {
+  if (sortBy === "year") {
+    var allYears = PAPERS.map(p => p.year).filter(Boolean);
+    var modernYears = Array.from(new Set(allYears.filter(y => y >= 2000))).sort((a,b) => b - a);
+    var hasOldPapers = allYears.some(y => y < 2000);
+    var opts = modernYears.map(y => [String(y), String(y)]);
+    if (hasOldPapers) opts.push(["pre2000", "2000年前"]);
+    return ["年份", opts];
+  }
+  if (sortBy === "author") {
+    var authors = Array.from(new Set(PAPERS.map(p => _getFirstAuthorSurname(p.authors)).filter(Boolean))).sort((a,b) => a.localeCompare(b));
+    return ["作者", authors.map(a => [a, a])];
+  }
+  if (sortBy === "journal") {
+    var journals = Array.from(new Set(PAPERS.map(p => (p.journal||"").trim()).filter(Boolean))).sort((a,b) => a.localeCompare(b));
+    return ["期刊", journals.map(j => [j, j])];
+  }
+  if (sortBy === "level") {
+    return ["等级", [["deep","精读"],["careful","细读"],["skim","粗读"]]];
+  }
+  // manual, title: no secondary filter
+  return null;
+}
+
+function _paperMatchesFilter(p, sortBy, value) {
+  if (!value) return true;
+  if (sortBy === "year") {
+    if (value === "pre2000") return p.year && p.year < 2000;
+    return String(p.year || "") === value;
+  }
+  if (sortBy === "author") return _getFirstAuthorSurname(p.authors) === value;
+  if (sortBy === "journal") return (p.journal || "").trim() === value;
+  if (sortBy === "level") return p.readingLevel === value;
+  return true;
+}
+
+function _onSortChange(v) {
+  _currentSort = v;
+  _currentFilterValue = null; // reset secondary filter whenever sort dimension changes
+  renderSortFilterBar(); // rebuild the right dropdown for the new dimension
+  renderPaperList();
+}
+
+function renderPaperList() {
+  const list = document.getElementById("paperList");
+  const query = (document.getElementById("searchInput").value || "").trim().toLowerCase();
+  const folderId = FolderManager.getActiveFolder();
+  let filtered = FolderManager.filterPapers(PAPERS, folderId);
+  if (query) filtered = filtered.filter(p =>
+    (p.title||"").toLowerCase().includes(query) || (p.authors||"").toLowerCase().includes(query) ||
+    (p.tags||[]).some(t => t.toLowerCase().includes(query)) || (p.journal||"").toLowerCase().includes(query) ||
+    (p.categoryTags||[]).some(t => t.toLowerCase().includes(query))
+  );
+  // Filter by category tags (AND/intersection: paper must have ALL selected tags)
+  if (_currentFilterTags.length) filtered = filtered.filter(p => _currentFilterTags.every(t => (p.categoryTags||[]).includes(t)));
+  // Secondary filter tied to the current sort dimension (year/author/journal/level)
+  if (_currentFilterValue) filtered = filtered.filter(p => _paperMatchesFilter(p, _currentSort, _currentFilterValue));
+  // Sort
+  filtered = _sortPapers(filtered, _currentSort);
+
+  if (!filtered.length) { list.innerHTML = '<div style="padding:20px 14px;text-align:center;color:#475569;font-size:13px">'+(query||_currentFilterTags.length||_currentFilterValue?'🔍 无匹配':'暂无论文')+'</div>'; return; }
+  list.innerHTML = filtered.map(p => {
+    const active = p.id === currentPaperId;
+    const catTags = (p.categoryTags||[]).slice(0,2).map(t => '<span class="cat-tag">#'+esc(t)+'</span>').join("");
+    const rlBadge = _getReadingLevelBadge(p.readingLevel);
+    return '<div class="paper-item'+(active?' active':'')+'" draggable="true" data-paper-id="'+p.id+'" onclick="selectPaper(\''+p.id+'\')">' +
+      '<div class="paper-title">'+esc(p.title)+'</div>' +
+      '<div class="paper-meta">'+esc(p.authors||"")+(p.year?' · '+p.year:'')+(p.journal?' · '+esc(p.journal):'')+'</div>' +
+      '<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap">'+catTags+rlBadge+
+      (paperHasPdf(p)?'<span class="pdf-badge">📎PDF</span>':'') +
+      ((p.notes||[]).length?'<span class="note-count">📝'+(p.notes||[]).length+'</span>':'') +
+      '</div></div>';
+  }).join("");
+  setupPaperDrag();
+}
+
+function _toggleFilterTag(tag) {
+  var idx = _currentFilterTags.indexOf(tag);
+  if (idx >= 0) _currentFilterTags.splice(idx, 1);
+  else _currentFilterTags.push(tag);
+  renderPaperList(); renderSortFilterBar();
+}
+function _clearFilterTags() {
+  _currentFilterTags = [];
+  renderPaperList(); renderSortFilterBar();
+}
+
+// Remove a category tag from every paper in the library (global delete).
+// Fires on ✕ click inside each tag chip in the sort/filter bar.
+async function _deleteTagGlobally(tag) {
+  var affected = PAPERS.filter(p => (p.categoryTags||[]).includes(tag));
+  if (!affected.length) { showToast("⚠ 无论文包含此标签"); return; }
+  if (!confirm('确定删除标签 "#' + tag + '" 吗？\n\n将从 ' + affected.length + ' 篇论文中移除此标签（论文本身保留）。')) return;
+  var now = Date.now();
+  affected.forEach(p => {
+    p.categoryTags = (p.categoryTags||[]).filter(t => t !== tag);
+    p.updatedAt = now;
+  });
+  // Also clear it from the currently-active filter selection if present
+  _currentFilterTags = _currentFilterTags.filter(t => t !== tag);
+  savePapers(PAPERS); window._PAPERS_REF = PAPERS;
+  renderSortFilterBar(); renderPaperList();
+  if (typeof currentPaperId !== "undefined" && currentPaperId) renderPaperDetail(currentPaperId);
+  showToast("🗑 已从 " + affected.length + " 篇论文中删除 #" + tag);
+  if (typeof flushPush === "function") { try { await flushPush("删除标签 #" + tag); } catch(e) { console.warn("push failed", e); } }
+  else debouncedPush("删除标签 #" + tag);
+}
+
+function renderSortFilterBar() {
+  var el = document.getElementById("sortFilterBar");
+  if (!el) return;
+  var html = '';
+  // Tag chips (primary filter)
+  var allTags = _getAllCategoryTags();
+  if (allTags.length) {
+    html += '<div class="sf-tags">';
+    allTags.forEach(([tag, count]) => {
+      var isActive = _currentFilterTags.includes(tag);
+      var safeTag = esc(tag).replace(/'/g,"\\'");
+      html += '<span draggable="true" data-drag-tag="'+encodeURIComponent(tag)+'" title="拖到论文标题或右侧论文区添加标签；点击筛选" class="sf-tag-chip'+(isActive?' active':'')+'" onclick="_toggleFilterTag(\''+safeTag+'\')">#'+esc(tag)+' <small>'+count+'</small>'
+           +   '<span class="sf-tag-del" onclick="event.stopPropagation();_deleteTagGlobally(\''+safeTag+'\')" title="删除此标签（从所有论文中移除）">✕</span>'
+           + '</span>';
+    });
+    if (_currentFilterTags.length) {
+      html += '<span class="sf-tag-clear" onclick="_clearFilterTags()">✕ 清除</span>';
+    }
+    html += '</div>';
+  }
+  // Sort + dynamic secondary filter in one row
+  html += '<div class="sf-controls">';
+  html += '<select onchange="_onSortChange(this.value)">';
+  [["manual","排序: 手动"],["year","排序: 年份↓"],["author","排序: 作者"],["journal","排序: 期刊"],["title","排序: 标题"],["level","排序: 阅读等级"]].forEach(([v,l]) => {
+    html += '<option value="'+v+'"'+(_currentSort===v?' selected':'')+'>'+l+'</option>';
+  });
+  html += '</select>';
+  // Right dropdown mirrors the sort dimension (year/author/journal/level); hidden for manual/title
+  var filterDef = _getFilterOptions(_currentSort);
+  if (filterDef) {
+    var prefix = filterDef[0];
+    var opts = filterDef[1];
+    html += '<select onchange="_currentFilterValue=this.value||null;renderPaperList()">';
+    html += '<option value="">'+prefix+': 全部</option>';
+    opts.forEach(([v,l]) => {
+      html += '<option value="'+esc(v)+'"'+(_currentFilterValue===v?' selected':'')+'>'+prefix+': '+esc(l)+'</option>';
+    });
+    html += '</select>';
+  }
+  html += '</div>';
+  el.innerHTML = html;
+}
+
+// 拖拽排序：事件委托到父容器 #paperList，只绑一次。
+// （旧实现每次 renderPaperList 都给每个 .paper-item 绑 5 个 listener，100 papers × N 次重渲染 → 内存泄漏）
+var _paperDragSrcId = null;
+var _paperDragBound = false;
+function setupPaperDrag() {
+  if (_paperDragBound) return;
+  var list = document.getElementById("paperList");
+  if (!list) return;
+  _paperDragBound = true;
+
+  list.addEventListener("dragstart", function (e) {
+    var item = e.target && e.target.closest ? e.target.closest(".paper-item[draggable]") : null;
+    if (!item) return;
+    _paperDragSrcId = item.dataset.paperId;
+    item.classList.add("dragging");
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", _paperDragSrcId);
+  });
+  list.addEventListener("dragend", function (e) {
+    var item = e.target && e.target.closest ? e.target.closest(".paper-item[draggable]") : null;
+    if (item) item.classList.remove("dragging");
+    list.querySelectorAll(".paper-item.drag-over").forEach(function (el) { el.classList.remove("drag-over"); });
+    _paperDragSrcId = null; // 清空，避免 Esc 取消后留下脏状态
+  });
+  list.addEventListener("dragover", function (e) {
+    var item = e.target && e.target.closest ? e.target.closest(".paper-item[draggable]") : null;
+    if (!item) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    item.classList.add("drag-over");
+  });
+  list.addEventListener("dragleave", function (e) {
+    var item = e.target && e.target.closest ? e.target.closest(".paper-item[draggable]") : null;
+    if (item) item.classList.remove("drag-over");
+  });
+  list.addEventListener("drop", function (e) {
+    var item = e.target && e.target.closest ? e.target.closest(".paper-item[draggable]") : null;
+    if (!item) return;
+    e.preventDefault();
+    item.classList.remove("drag-over");
+    var targetId = item.dataset.paperId;
+    if (!_paperDragSrcId || !targetId || _paperDragSrcId === targetId) return;
+    var srcIdx = PAPERS.findIndex(function (p) { return p.id === _paperDragSrcId; });
+    var tgtIdx = PAPERS.findIndex(function (p) { return p.id === targetId; });
+    if (srcIdx < 0 || tgtIdx < 0) return;
+    var moved = PAPERS.splice(srcIdx, 1)[0];
+    PAPERS.splice(tgtIdx, 0, moved);
+    savePapers(PAPERS); window._PAPERS_REF = PAPERS;
+    renderPaperList();
+    debouncedPush("论文排序");
+  });
+}
+
+function selectPaper(id) { currentPaperId = id; renderPaperList(); renderPaperDetail(id); }
+
+function formatText(t) {
+  if (!t) return "";
+  return esc(t).replace(/\*\*(.*?)\*\*/g,'<span class="key-label">$1</span>').replace(/\n- /g,'<br>• ').replace(/\n/g,'<br>');
+}
+
+function renderPaperDetail(id) {
+  const p = PAPERS.find(x => x.id === id);
+  if (!p) { renderWelcome(); return; }
+  const content = document.getElementById("mainContent");
+  const hasPdf = paperHasPdf(p);
+
+  // Paper header
+  let html = '<div class="paper-header">';
+  html += '<h2>'+esc(p.title)+'</h2>';
+  html += '<div class="meta-line">'+esc(p.authors||"")+(p.year?' · '+p.year:'')+(p.journal?' · '+esc(p.journal):'')+(p.doi?' · <a href="'+esc(p.doi)+'" target="_blank">DOI ↗</a>':'')+
+    ' <button class="btn" style="margin-left:8px" onclick="openEditPaperModal(\''+p.id+'\')">✏️ 编辑</button>'+
+    ' <button class="btn" onclick="window.open(\'https://scholar.google.com/scholar?q=\'+encodeURIComponent(\''+esc(p.title).replace(/'/g,"\\'")+'\'),\'_blank\')">🎓 Cite</button>'+
+    (hasPdf ? ' <button class="btn" onclick="downloadPdf(\''+p.id+'\')">📥 下载PDF</button>' : '') +
+    (hasPdf ? ' <button class="btn" onclick="resetPaperPdf(\''+p.id+'\')" title="清除本论文的 PDF 关联，以便重新上传（不会删除云端 gist）">🔄 重置PDF</button>' : '') +
+    ' <button class="btn danger" onclick="deletePaper(\''+p.id+'\')">🗑 删除</button></div>';
+  if (p.tags && p.tags.length) html += '<div class="tag-row">'+p.tags.map(t=>'<span class="tag-pill">'+esc(t)+'</span>').join("")+'</div>';
+  // Category tags + reading level + reading reason (all in one row)
+  html += '<div class="tag-row inline-tags" style="gap:5px;align-items:center;flex-wrap:wrap">';
+  (p.categoryTags||[]).forEach(t => {
+    html += '<span class="cat-tag-pill">#'+esc(t)+' <span class="tag-x" onclick="event.stopPropagation();removeTag(\''+p.id+'\',\''+esc(t).replace(/'/g,"\\'")+'\')" title="移除标签">✕</span></span>';
+  });
+  html += '<span class="add-tag-btn" onclick="openAddTagDialog(\''+p.id+'\')" title="添加标签">+ 标签</span>';
+  // Reading level (click to cycle)
+  var rlLabels = {deep:'精读', careful:'细读', skim:'粗读'};
+  if (p.readingLevel) {
+    html += '<span class="rl-badge-detail rl-'+p.readingLevel+'" style="cursor:pointer" onclick="cycleReadingLevel(\''+p.id+'\')" title="点击切换等级">'+rlLabels[p.readingLevel]+'</span>';
+  } else {
+    html += '<span class="rl-set-btn" onclick="cycleReadingLevel(\''+p.id+'\')" title="设置阅读等级">设置等级</span>';
+  }
+  // Reading reason inline (same row, separated by ·)
+  html += '<span class="rl-reason-inline" ondblclick="inlineEdit(\''+p.id+'\',\'readingReason\',this)" title="双击编辑理由">'+(p.readingReason ? '· 💡 '+esc(p.readingReason) : '<i style="opacity:0.3">· 💡 双击添加理由</i>')+'</span>';
+  html += '</div>';
+  html += '</div>';
+
+  // 3-Column layout: 摘要 | 总结 | 引用
+  html += '<div class="detail-columns">';
+
+  // Column 1: 摘要 (Abstract — EN + ZH)
+  html += '<div class="detail-col"><div class="detail-col-header">📄 摘要</div><div class="detail-col-body">';
+  html += '<div class="abstract-section">';
+  html += '<div class="abstract-block" ondblclick="inlineEdit(\''+p.id+'\',\'abstractEn\',this)" title="双击编辑英文摘要">';
+  if (p.abstractEn) { html += '<div class="abstract-label">English</div>' + formatText(p.abstractEn); }
+  else { html += '<i style="opacity:0.4">双击添加英文摘要</i>'; }
+  html += '</div>';
+  html += '<div class="abstract-block" ondblclick="inlineEdit(\''+p.id+'\',\'abstractZh\',this)" title="双击编辑中文摘要">';
+  if (p.abstractZh) { html += '<div class="abstract-label">中文</div>' + formatText(p.abstractZh); }
+  else { html += '<i style="opacity:0.4">双击添加中文摘要</i>'; }
+  html += '</div>';
+  html += '</div></div></div>';
+
+  // Column 2: 总结 (Summary + Sections)
+  html += '<div class="detail-col"><div class="detail-col-header">📋 总结</div><div class="detail-col-body">';
+  html += '<div class="summary-editable" ondblclick="inlineEdit(\''+p.id+'\',\'summary\',this)" title="双击编辑总结">'+(p.summary ? formatText(p.summary) : '<i style="opacity:0.4">双击添加总结</i>')+'</div>';
+  var sLen = (p.sections||[]).length;
+  (p.sections||[]).forEach((s,i) => {
+    html += '<div class="section-card"><div class="section-header" onclick="this.parentElement.classList.toggle(\'open\')">' +
+      '<span class="icon">'+(s.icon||'📑')+'</span>' +
+      '<span class="title" ondblclick="event.stopPropagation();renameSectionInline(\''+p.id+'\','+i+',this)" title="双击改名">'+esc(s.title)+'</span>' +
+      '<span class="section-actions">' +
+      (i > 0 ? '<span class="sec-move" onclick="event.stopPropagation();moveSectionUp(\''+p.id+'\','+i+')" title="上移">▲</span>' : '') +
+      (i < sLen-1 ? '<span class="sec-move" onclick="event.stopPropagation();moveSectionDown(\''+p.id+'\','+i+')" title="下移">▼</span>' : '') +
+      '</span>' +
+      '<span class="arrow">▶</span></div>' +
+      '<div class="section-body"><div class="section-content-editable" ondblclick="editSectionContent(\''+p.id+'\','+i+',this)" title="双击编辑内容">'+formatText(s.content)+'</div>' +
+      '<div style="text-align:right;margin-top:4px"><button class="btn danger" style="font-size:10px" onclick="deleteSection(\''+p.id+'\','+i+')">删除</button></div></div></div>';
+  });
+  html += '<button class="ref-add-btn" onclick="openAddSectionModal()">+ 板块</button>';
+  html += '</div></div>';
+
+  // Column 3: 引用 (References + Citations, tabbed)
+  var refTab = (window._refTab && window._refTab[p.id]) || 'references';
+  const hasRefs = (p.references||[]).length;
+  const hasCites = (p.citations||[]).length;
+  html += '<div class="detail-col"><div class="detail-col-header ref-tab-header">';
+  html += '<span class="ref-tab'+(refTab==='references'?' active':'')+'" onclick="window._refTab=window._refTab||{};window._refTab[\''+p.id+'\']=\'references\';renderPaperDetail(\''+p.id+'\')">📖 引用 <small>'+(hasRefs?p.references.length:'0')+'</small></span>';
+  html += '<span class="ref-tab'+(refTab==='citations'?' active':'')+'" onclick="window._refTab=window._refTab||{};window._refTab[\''+p.id+'\']=\'citations\';renderPaperDetail(\''+p.id+'\')">🎓 被引 <small>'+(hasCites?p.citations.length:'0')+'</small></span>';
+  if (refTab === 'references') {
+    html += '<button class="btn" onclick="autoFetchRefs(\''+p.id+'\')" title="自动获取引用列表 (CrossRef)">⚡ 获取</button>';
+    html += '<button class="btn" onclick="searchScholarRefs(\''+p.id+'\')" title="在Scholar搜索" style="font-size:9px">🔍</button>';
+  } else {
+    html += '<button class="btn" onclick="autoFetchCitations(\''+p.id+'\')" title="自动获取被引列表 (Semantic Scholar)">⚡ 获取</button>';
+    html += '<button class="btn" onclick="searchScholarCitations(\''+p.id+'\')" title="在Scholar搜索" style="font-size:9px">🔍</button>';
+  }
+  html += '</div><div class="detail-col-body" id="refsBody">';
+  if (refTab === 'references') {
+    if (hasRefs) {
+      p.references.forEach((r,i) => {
+        const url = r.url || ('https://scholar.google.com/scholar?q='+encodeURIComponent(r.title));
+        html += '<div class="ref-item"><a href="'+esc(url)+'" target="_blank">'+esc(r.title)+'</a>';
+        if (r.authors||r.year) html += '<div class="ref-meta">'+esc(r.authors||'')+(r.year?' · '+r.year:'')+'</div>';
+        html += '<span class="ref-del" onclick="removeRef(\''+p.id+'\',\'references\','+i+')" title="删除">✕</span></div>';
+      });
+    } else {
+      html += '<div class="ref-empty">点击 ⚡获取<br><small>通过 DOI 从 CrossRef 获取</small></div>';
+    }
+    html += '<button class="ref-add-btn" onclick="openAddRefModal(\''+p.id+'\',\'references\')">+ 手动添加</button>';
+  } else {
+    if (hasCites) {
+      p.citations.forEach((c,i) => {
+        const url = c.url || ('https://scholar.google.com/scholar?q='+encodeURIComponent(c.title));
+        html += '<div class="ref-item"><a href="'+esc(url)+'" target="_blank">'+esc(c.title)+'</a>';
+        if (c.authors||c.year) html += '<div class="ref-meta">'+esc(c.authors||'')+(c.year?' · '+c.year:'')+'</div>';
+        html += '<span class="ref-del" onclick="removeRef(\''+p.id+'\',\'citations\','+i+')" title="删除">✕</span></div>';
+      });
+    } else {
+      html += '<div class="ref-empty">点击 ⚡获取<br><small>通过 Semantic Scholar 获取</small></div>';
+    }
+    html += '<button class="ref-add-btn" onclick="openAddRefModal(\''+p.id+'\',\'citations\')">+ 手动添加</button>';
+  }
+  html += '</div></div>';
+
+  html += '</div>';
+
+  // Panel layout container
+  html += '<div id="panelLayout"></div>';
+  content.innerHTML = html;
+
+  // Initialize PanelManager
+  PanelManager.init(document.getElementById("panelLayout"));
+
+  // Register PDF panel
+  PanelManager.registerPanel({
+    id: "pdf", title: "PDF", icon: "📄", defaultFlex: 3, minWidth: 300,
+    render: function(contentEl) {
+      contentEl.className = "panel-content pdf-column";
+      contentEl.id = "pdfContainer";
+      let pdfHtml = '<div class="pdf-toolbar"><button onclick="PdfViewer.zoomOut()" title="缩小">🔍-</button><label class="zoom-control"><input class="zoom-label" id="pdfZoomLabel" type="text" inputmode="decimal" value="120" aria-label="PDF 缩放百分比" title="输入 50–400，回车应用"><span>%</span></label><button onclick="PdfViewer.zoomIn()" title="放大">🔍+</button><button onclick="PdfViewer.zoomFit()" title="适应宽度">↔</button><span class="page-label" id="pdfPageLabel"></span></div>';
+      if (hasPdf) {
+        pdfHtml += '<div class="pdf-pages" id="pdfPages"></div>';
+      } else {
+        pdfHtml += '<div class="pdf-drop-zone" id="pdfDropZone" onclick="document.getElementById(\'viewerPdfInput\').click()"><div class="drop-icon">📂</div><div>点击或拖拽 PDF 文件</div></div>';
+        pdfHtml += '<input type="file" id="viewerPdfInput" accept=".pdf" style="display:none" onchange="handleViewerPdf(this.files[0])">';
+      }
+      contentEl.innerHTML = pdfHtml;
+
+      PdfViewer.init(contentEl, document.getElementById("pdfPages"), {
+        paperId: p.id,
+        onTextSelect: (text, pageNum, rects, yPos, mx, my) => {
+          NotesPanel.showContextMenu(mx, my, text, pageNum, rects, yPos);
+        },
+        onPageScroll: (pageNum, yPos) => {
+          NotesPanel.syncScroll(pageNum, yPos);
+          if (window.CloseReading) CloseReading.syncScroll(pageNum);
+        }
+      });
+      if (hasPdf) loadPaperPdf(p);
+
+      // Setup drop zone if no PDF
+      const dropZone = document.getElementById("pdfDropZone");
+      if (dropZone) {
+        dropZone.addEventListener("dragover", e => { e.preventDefault(); dropZone.classList.add("dragover"); });
+        dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+        dropZone.addEventListener("drop", e => { e.preventDefault(); dropZone.classList.remove("dragover"); const f=e.dataTransfer.files[0]; if(f&&f.type==="application/pdf") handleViewerPdf(f); });
+      }
+    },
+    onResize: () => PdfViewer.handleResize()
+  });
+
+  // Register Notes panel
+  PanelManager.registerPanel({
+    id: "notes", title: "笔记", icon: "📝", defaultFlex: 2, minWidth: 200,
+    render: function(contentEl) {
+      contentEl.className = "panel-content notes-column";
+      NotesPanel.init(contentEl, {
+        onNotesChange: (paperId, notes) => {
+          const paper = PAPERS.find(x => x.id === paperId);
+          if (paper) { paper.notes = notes; paper.updatedAt = Date.now(); savePapers(PAPERS); debouncedPush("编辑笔记"); updateStats(); }
+          PdfViewer.renderHighlights(notes.filter(n => n.highlightRects).map(n => ({
+            pageNum: n.pageNum, rects: n.highlightRects, color: n.color || "rgba(251,191,36,0.3)"
+          })));
+        },
+        onAddWord: (word, context) => {
+          openAddWordModal();
+          setTimeout(() => {
+            document.getElementById("awWord").value = word;
+            document.getElementById("awContext").value = context;
+          }, 100);
+        }
+      });
+      NotesPanel.renderPanel();
+      NotesPanel.loadNotes(p.id, p.notes || [], {title: p.title, authors: p.authors, year: p.year});
+    }
+  });
+
+  // Register Close Reading panel
+  PanelManager.registerPanel({
+    id: "closeReading", title: "精读", icon: "📖", defaultFlex: 2, minWidth: 200,
+    render: function(contentEl) {
+      CloseReading.init(contentEl, {
+        getPageText: (n) => PdfViewer.getPageText(n),
+        getPaperInfo: () => ({ id: p.id, title: p.title, numPages: PdfViewer.getNumPages() })
+      });
+      CloseReading.loadPaper(p.id);
+      CloseReading.renderPanel();
+    }
+  });
+
+  PanelManager.restoreState();
+  PanelManager.renderLayout();
+}
+
+async function loadPaperPdf(paper) {
+  const viewElement = document.getElementById("pdfPages");
+  const isCurrent = () => currentPaperId === paper.id && document.getElementById("pdfPages") === viewElement;
+  try {
+    // PdfViewer.init already saved and cleared the previous paper; keep its new scroll/selection listeners.
+
+    // hasPdf (IndexedDB blob) takes priority over pdfUrl —
+    // user-uploaded blobs are more reliable than URL references
+    var loaded = false;
+    if (paper.hasPdf || paper.repoPath) {
+      var blob = await loadPdfBlob(paper.id);
+      var cloudError = "";
+      if (!isCurrent()) return;
+      if (!blob) {
+        // Local blob missing — try the paper repo, then Gist
+        _showPdfLoading(paper);
+        var cloud = await fetchCloudPdf(paper);
+        if (!isCurrent()) return;
+        blob = cloud.blob;
+        cloudError = cloud.error;
+      }
+      if (blob) {
+        await PdfViewer.loadFromBlob(blob);
+        loaded = true;
+      } else if (paper.pdfUrl) {
+        await PdfViewer.loadFromURL(paper.pdfUrl);
+        loaded = true;
+      } else {
+        _showPdfMissing(paper, cloudError);
+      }
+    } else if (paper.pdfUrl) {
+      await PdfViewer.loadFromURL(paper.pdfUrl);
+      loaded = true;
+    }
+
+    if (!loaded || !isCurrent()) return;
+
+    // Render existing highlights
+    const hls = (paper.notes||[]).filter(n => n.highlightRects).map(n => ({
+      pageNum: n.pageNum, rects: n.highlightRects, color: n.color || "rgba(251,191,36,0.3)"
+    }));
+    if (hls.length) PdfViewer.renderHighlights(hls);
+  } catch(e) { console.warn("PDF load failed:", e); }
+}
+
+function _showPdfMissing(paper, reason) {
+  var pagesEl = document.getElementById("pdfPages");
+  if (!pagesEl) return;
+  pagesEl.innerHTML = '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:#94a3b8;text-align:center;padding:40px">' +
+    '<div style="font-size:48px;margin-bottom:16px">📄</div>' +
+    '<div style="font-size:16px;font-weight:600;margin-bottom:8px">PDF 未找到</div>' +
+    '<div style="font-size:13px;color:#64748b;max-width:300px">' +
+      (reason ? esc(reason) : '云端没有找到此 PDF 文件。<br>请重新拖入 PDF，将自动同步到所有设备。') + '</div>' +
+  '</div>';
+}
+
+function _showPdfLoading(paper) {
+  var pagesEl = document.getElementById("pdfPages");
+  if (!pagesEl) return;
+  pagesEl.innerHTML = '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:#94a3b8;text-align:center;padding:40px">' +
+    '<div style="font-size:48px;margin-bottom:16px">☁️</div>' +
+    '<div style="font-size:16px;font-weight:600;margin-bottom:8px">正在从云端下载 PDF...</div>' +
+    '<div style="font-size:13px;color:#64748b">首次在此设备打开，下载后会自动缓存</div>' +
+  '</div>';
+}
+
+async function handleViewerPdf(file) {
+  // Capture paper ID at call time to prevent race condition if user switches papers
+  var paperId = currentPaperId;
+  if (!file || !paperId) return;
+  try {
+    const blob = new Blob([await file.arrayBuffer()], {type:"application/pdf"});
+    await savePdfBlob(paperId, blob);
+    const p = PAPERS.find(x=>x.id===paperId);
+    if (p) { p.hasPdf=true; if (p.repoPath) p.repoPath=""; /* 新 PDF 取代仓库里的旧文件 */ p.updatedAt=Date.now(); savePapers(PAPERS); }
+    renderPaperDetail(paperId);
+    showToast("📎 PDF 已关联，正在同步到云端...");
+    // Upload PDF to Gist FIRST, then push metadata — so other devices
+    // won't see hasPdf=true before the PDF file actually exists in Gist
+    await uploadPdfToGist(paperId, blob);
+    // 关联 PDF 是关键单次操作，用 flushPush 跳过 3s debounce，避免切 tab / 关页面导致 push 丢失
+    if (typeof flushPush === "function") {
+      try { await flushPush("关联PDF"); } catch(e) { /* toast 已在 uploadPdfToGist / flushPush 内部处理 */ }
+    } else {
+      debouncedPush("关联PDF");
+    }
+  } catch(e) { showToast("❌ "+e.message); }
+}
+
+function renderWelcome() {
+  document.getElementById("mainContent").innerHTML = '<div style="padding:20px"><div class="welcome">' +
+    '<div class="empty-state"><div class="big">📄</div><h3>论文阅读器</h3><p>上传 PDF，选中文字做笔记</p></div>' +
+    '<div class="feature-grid">' +
+    '<div class="feature-card"><div class="icon">📎</div><h4>PDF 阅读</h4><p>上传 PDF，支持缩放和文字选中</p></div>' +
+    '<div class="feature-card"><div class="icon">📝</div><h4>锚点笔记</h4><p>选中文字添加笔记，笔记与阅读位置同步</p></div>' +
+    '<div class="feature-card"><div class="icon">🖍</div><h4>荧光笔</h4><p>重点内容一键高亮标记</p></div>' +
+    '<div class="feature-card"><div class="icon">📁</div><h4>文件夹分类</h4><p>按主题整理论文，快速找到目标</p></div>' +
+    '</div><div style="text-align:center;margin-top:24px"><button class="btn primary" style="padding:10px 24px;font-size:13px" onclick="openAddPaperModal()">+ 上传第一篇论文</button></div></div></div>';
+}
+
+// ==================== PAPER CRUD ====================
+function openAddPaperModal() {
+  document.getElementById("apError").style.display="none";
+  const z = document.getElementById("pdfUploadZone");
+  z.innerHTML = '<div style="font-size:36px;margin-bottom:8px">📎</div><div style="font-size:14px;font-weight:600">点击选择 PDF 文件</div><div style="font-size:11px;margin-top:4px;color:#64748b">或拖拽文件到此处，支持多选</div>';
+  z.classList.remove("has-file");
+  document.getElementById("apPdfFile").value="";
+  showModal("addPaperModal");
+  z.ondragover = e => { e.preventDefault(); z.style.borderColor="#38bdf8"; };
+  z.ondragleave = () => z.style.borderColor="";
+  z.ondrop = e => { e.preventDefault(); z.style.borderColor=""; const files=[...e.dataTransfer.files].filter(f=>f.type==="application/pdf"); if(files.length) addPapersFromFiles(files); };
+}
+function handlePdfSelect(input) { const files=[...input.files].filter(f=>f.type==="application/pdf"); if(files.length) addPapersFromFiles(files); }
+async function addPapersFromFiles(files) {
+  const z = document.getElementById("pdfUploadZone");
+  z.innerHTML = '⏳ 导入 '+files.length+' 个文件...'; z.classList.add("has-file");
+  for (const f of files) {
+    const id=uid(), title=f.name.replace(/\.pdf$/i,"").replace(/[_-]/g," ").trim();
+    const paper = { id, title, authors:"", year:null, journal:"", doi:"", tags:[], summary:"", sections:[], notes:[], hasPdf:true, addedAt:Date.now(), updatedAt:Date.now() };
+    try {
+      var blob = new Blob([await f.arrayBuffer()],{type:"application/pdf"});
+      await savePdfBlob(id, blob);
+      // Upload PDF to Gist FIRST before syncing metadata
+      await uploadPdfToGist(id, blob);
+    } catch(e) { paper.hasPdf=false; }
+    PAPERS.unshift(paper);
+  }
+  savePapers(PAPERS); window._PAPERS_REF=PAPERS; closeModal("addPaperModal");
+  FolderManager.renderFolderTree(PAPERS); renderPaperList(); updateStats();
+  selectPaper(PAPERS[0].id); showToast("✅ 已添加 "+files.length+" 篇"); debouncedPush("添加论文");
+}
+
+function openEditPaperModal(id) {
+  const p=PAPERS.find(x=>x.id===id); if(!p) return; editPaperId=id;
+  document.getElementById("epTitle").value=p.title||""; document.getElementById("epAuthors").value=p.authors||"";
+  document.getElementById("epYear").value=p.year||""; document.getElementById("epJournal").value=p.journal||"";
+  document.getElementById("epDoi").value=p.doi||""; document.getElementById("epTags").value=(p.tags||[]).join(", ");
+  document.getElementById("epFolder").innerHTML=FolderManager.renderFolderPicker(p.folderId);
+  document.getElementById("epError").style.display="none"; showModal("editPaperModal");
+}
+function submitEditPaper() {
+  const p=PAPERS.find(x=>x.id===editPaperId); if(!p) return;
+  const title=document.getElementById("epTitle").value.trim();
+  if(!title){document.getElementById("epError").textContent="标题不能为空";document.getElementById("epError").style.display="block";return;}
+  p.title=title; p.authors=document.getElementById("epAuthors").value.trim();
+  p.year=parseInt(document.getElementById("epYear").value)||null; p.journal=document.getElementById("epJournal").value.trim();
+  p.doi=document.getElementById("epDoi").value.trim(); p.tags=document.getElementById("epTags").value.split(",").map(t=>t.trim()).filter(Boolean);
+  p.folderId=document.getElementById("epFolder").value||null;
+  p.updatedAt=Date.now();
+  savePapers(PAPERS); window._PAPERS_REF=PAPERS; closeModal("editPaperModal");
+  FolderManager.renderFolderTree(PAPERS); renderSortFilterBar(); renderPaperList(); renderPaperDetail(editPaperId);
+  showToast("✅ 已保存"); debouncedPush("编辑论文信息");
+}
+function deletePaper(id) {
+  if(!confirm("确定删除这篇论文及所有笔记？")) return;
+  // 记录删除，防止同步时复活
+  var deleted = getDeletedIds();
+  if (!deleted.includes(id)) { deleted.push(id); saveDeletedIds(deleted); }
+  deletePdfBlob(id); deletePdfFromGist(id); PAPERS=PAPERS.filter(p=>p.id!==id); savePapers(PAPERS); window._PAPERS_REF=PAPERS;
+  if(currentPaperId===id){currentPaperId=null;renderWelcome();}
+  FolderManager.renderFolderTree(PAPERS); renderPaperList(); updateStats(); showToast("已删除"); debouncedPush("删除论文");
+}
+
+/**
+ * 重置本论文的 PDF 关联（保留论文条目和笔记）
+ * 用途：清掉遗留的 pdfUrl（指向 GitHub Pages /papers/ 的 legacy 字段），或本地缓存错乱时强制刷新。
+ * 不会删除云端 PDF gist（若需彻底删除，请用【🗑 删除】整篇）。
+ */
+async function resetPaperPdf(paperId) {
+  var p = PAPERS.find(x => x.id === paperId);
+  if (!p) return;
+  var hasLegacyUrl = !!p.pdfUrl;
+  var hasCloudGist = !!p.pdfGistId;
+  var msg = "重置本论文的 PDF 关联？\n\n将执行：\n"
+    + "• 清空 pdfUrl" + (hasLegacyUrl ? " （当前: " + p.pdfUrl + "）" : "") + "\n"
+    + "• 清空 pdfGistId" + (hasCloudGist ? " （当前 gist: " + p.pdfGistId.slice(0,10) + "…）" : "") + "\n"
+    + (p.repoPath ? "• 清空论文仓库的对应关系（当前: " + p.repoPath + "），仓库里的文件不动\n" : "")
+    + "• 清本地 IndexedDB 缓存\n"
+    + "• 论文条目和笔记保留不变\n\n"
+    + "完成后会出现【📂 点击或拖拽 PDF】上传区，可传入新 PDF。\n"
+    + (hasCloudGist ? "注意：云端 PDF gist 不会被删除（可去 gist.github.com 手动清）。\n\n" : "\n")
+    + "确定继续？";
+  if (!confirm(msg)) return;
+  try {
+    // 1. 清本地 IndexedDB blob（幂等，没有也不报错）
+    await deletePdfBlob(paperId);
+    // 2. 清元数据字段
+    p.pdfUrl = "";
+    p.pdfGistId = "";
+    if (p.repoPath) p.repoPath = "";
+    p.hasPdf = false;
+    p.updatedAt = Date.now();
+    savePapers(PAPERS); window._PAPERS_REF = PAPERS;
+    // 3. 重新渲染（会触发 line 1165 的 if(hasPdf) 走 else 分支，显示 pdfDropZone）
+    renderPaperDetail(paperId);
+    showToast("🔄 重置中，同步云端…");
+    // 4. 立即 push（跳过 3s debounce，避免中途刷新 / 切 tab 导致 push 丢失）
+    if (typeof flushPush === "function") {
+      try {
+        await flushPush("重置PDF关联");
+        showToast("✅ PDF 关联已清空，可拖入新 PDF");
+      } catch(pushErr) {
+        showToast("⚠ 本地已重置，但云端同步失败：" + (pushErr && pushErr.message || pushErr), 5000);
+      }
+    } else {
+      debouncedPush("重置PDF关联");
+      showToast("🔄 PDF 关联已重置（3 秒内同步云端）");
+    }
+  } catch(e) {
+    showToast("❌ 重置失败: " + (e && e.message || e));
+  }
+}
+
+// ==================== SECTIONS ====================
+function openAddSectionModal() { ["asTitle","asIcon","asContent"].forEach(id=>document.getElementById(id).value=""); document.getElementById("asError").style.display="none"; showModal("addSectionModal"); }
+function submitAddSection() {
+  const title=document.getElementById("asTitle").value.trim();
+  if(!title){document.getElementById("asError").textContent="请输入标题";document.getElementById("asError").style.display="block";return;}
+  const p=PAPERS.find(x=>x.id===currentPaperId); if(!p) return;
+  if(!p.sections) p.sections=[];
+  p.sections.push({title,icon:document.getElementById("asIcon").value.trim()||"📑",content:document.getElementById("asContent").value.trim()});
+  p.updatedAt=Date.now(); savePapers(PAPERS); closeModal("addSectionModal"); renderPaperDetail(currentPaperId); showToast("✅ 已添加"); debouncedPush("添加笔记章节");
+}
+function deleteSection(paperId,idx) {
+  const p=PAPERS.find(x=>x.id===paperId); if(!p||!p.sections) return;
+  if(!confirm('删除"'+p.sections[idx].title+'"?')) return;
+  p.sections.splice(idx,1); p.updatedAt=Date.now(); savePapers(PAPERS); renderPaperDetail(paperId); debouncedPush("删除笔记章节");
+}
+function moveSectionUp(paperId,idx) {
+  var p=PAPERS.find(x=>x.id===paperId); if(!p||!p.sections||idx<=0) return;
+  var tmp=p.sections[idx-1]; p.sections[idx-1]=p.sections[idx]; p.sections[idx]=tmp;
+  p.updatedAt=Date.now(); savePapers(PAPERS); renderPaperDetail(paperId); debouncedPush("调整板块顺序");
+}
+function moveSectionDown(paperId,idx) {
+  var p=PAPERS.find(x=>x.id===paperId); if(!p||!p.sections||idx>=p.sections.length-1) return;
+  var tmp=p.sections[idx+1]; p.sections[idx+1]=p.sections[idx]; p.sections[idx]=tmp;
+  p.updatedAt=Date.now(); savePapers(PAPERS); renderPaperDetail(paperId); debouncedPush("调整板块顺序");
+}
+function renameSectionInline(paperId, idx, el) {
+  if (el.querySelector("input")) return;
+  var p = PAPERS.find(x => x.id === paperId); if (!p||!p.sections) return;
+  var oldTitle = p.sections[idx].title;
+  var input = document.createElement("input");
+  input.className = "inline-edit-input";
+  input.value = oldTitle;
+  input.style.fontSize = "12px"; input.style.fontWeight = "600";
+  el.textContent = ""; el.appendChild(input); input.focus(); input.select();
+  function save() {
+    var v = input.value.trim();
+    if (v && v !== oldTitle) { p.sections[idx].title = v; p.updatedAt = Date.now(); savePapers(PAPERS); debouncedPush("重命名板块"); }
+    renderPaperDetail(paperId);
+  }
+  input.addEventListener("blur", save);
+  input.addEventListener("keydown", function(e) { if(e.key==="Enter"){e.preventDefault();save();} if(e.key==="Escape") renderPaperDetail(paperId); });
+}
+function editSectionContent(paperId, idx, el) {
+  if (el.querySelector("textarea")) return;
+  var p = PAPERS.find(x => x.id === paperId); if (!p||!p.sections) return;
+  var oldContent = p.sections[idx].content || "";
+  var ta = document.createElement("textarea");
+  ta.className = "inline-edit-input";
+  ta.value = oldContent;
+  ta.style.minHeight = "120px"; ta.style.resize = "vertical"; ta.style.lineHeight = "1.6"; ta.style.whiteSpace = "pre-wrap";
+  el.textContent = ""; el.appendChild(ta); ta.focus();
+  function save() {
+    var v = ta.value.trim();
+    if (v !== oldContent) { p.sections[idx].content = v; p.updatedAt = Date.now(); savePapers(PAPERS); debouncedPush("编辑板块内容"); }
+    renderPaperDetail(paperId);
+  }
+  ta.addEventListener("blur", save);
+  ta.addEventListener("keydown", function(e) { if(e.key==="Enter"&&e.ctrlKey){e.preventDefault();save();} if(e.key==="Escape") renderPaperDetail(paperId); });
+}
+
+// ==================== SCHOLAR / CROSSREF / SEMANTIC SCHOLAR ====================
+
+// --- Manual Scholar search (fallback) ---
+function searchScholarRefs(paperId) {
+  const p = PAPERS.find(x => x.id === paperId); if (!p) return;
+  window.open('https://scholar.google.com/scholar?q=' + encodeURIComponent(p.title), '_blank');
+}
+function searchScholarCitations(paperId) {
+  const p = PAPERS.find(x => x.id === paperId); if (!p) return;
+  window.open('https://scholar.google.com/scholar?cites=&q=' + encodeURIComponent('"' + p.title + '"') + '&as_vis=1', '_blank');
+}
+
+// --- Extract DOI from paper ---
+function extractDOI(p) {
+  if (p.doi) {
+    const m = p.doi.match(/10\.\d{4,}\/[^\s]+/);
+    if (m) return m[0];
+  }
+  return null;
+}
+
+// --- Auto-fetch references via CrossRef API (free, no key) ---
+async function autoFetchRefs(paperId) {
+  const p = PAPERS.find(x => x.id === paperId); if (!p) return;
+  const doi = extractDOI(p);
+
+  const body = document.getElementById("refsBody");
+  if (body) body.innerHTML = '<div class="ref-empty">⏳ 正在从 CrossRef 获取引用列表...</div>';
+
+  try {
+    let refs = [];
+    // Method 1: CrossRef (via DOI)
+    if (doi) {
+      const cr = await fetch('https://api.crossref.org/works/' + encodeURIComponent(doi), {
+        headers: { 'Accept': 'application/json' }
+      });
+      if (cr.ok) {
+        const data = await cr.json();
+        const crRefs = (data.message && data.message.reference) || [];
+        refs = crRefs.map(r => ({
+          title: r['article-title'] || r['volume-title'] || r.unstructured || '',
+          authors: r.author || '',
+          year: parseInt(r.year) || null,
+          doi: r.DOI || null,
+          url: r.DOI ? ('https://doi.org/' + r.DOI) : null
+        })).filter(r => r.title && r.title.length > 5);
+      }
+    }
+
+    // Method 2: Semantic Scholar (via DOI or title) if CrossRef didn't work
+    if (!refs.length) {
+      const paperId2 = doi ? ('DOI:' + doi) : null;
+      if (paperId2) {
+        const ss = await fetch('https://api.semanticscholar.org/graph/v1/paper/' + encodeURIComponent(paperId2) + '/references?fields=title,authors,year,externalIds,url&limit=100');
+        if (ss.ok) {
+          const data = await ss.json();
+          refs = (data.data || []).map(r => r.citedPaper).filter(cp => cp && cp.title).map(cp => ({
+            title: cp.title,
+            authors: (cp.authors || []).map(a => a.name).join(', '),
+            year: cp.year || null,
+            doi: (cp.externalIds && cp.externalIds.DOI) || null,
+            url: cp.url || (cp.externalIds && cp.externalIds.DOI ? 'https://doi.org/' + cp.externalIds.DOI : null)
+          }));
+        }
+      }
+    }
+
+    if (!refs.length) {
+      if (body) body.innerHTML = '<div class="ref-empty">未找到引用数据' + (doi ? '' : '<br><small>提示：添加 DOI 可提高获取成功率</small>') + '</div>';
+      showToast('未找到引用数据，可尝试 🔍 手动搜索');
+      return;
+    }
+
+    // Deduplicate by title similarity
+    const seen = new Set();
+    refs = refs.filter(r => {
+      const key = r.title.toLowerCase().replace(/[^a-z0-9]/g, '').substring(0, 40);
+      if (seen.has(key)) return false;
+      seen.add(key); return true;
+    });
+
+    // Save
+    if (!p.references) p.references = [];
+    // Merge: don't add duplicates
+    let added = 0;
+    refs.forEach(r => {
+      const exists = p.references.some(er => er.title.toLowerCase().replace(/[^a-z0-9]/g,'').substring(0,30) === r.title.toLowerCase().replace(/[^a-z0-9]/g,'').substring(0,30));
+      if (!exists) { p.references.push(r); added++; }
+    });
+    p.updatedAt = Date.now();
+    savePapers(PAPERS); window._PAPERS_REF = PAPERS;
+    renderPaperDetail(paperId);
+    debouncedPush("获取引用文章");
+    showToast('✅ 获取到 ' + refs.length + ' 篇引用文章' + (added < refs.length ? '（' + (refs.length - added) + ' 篇已存在）' : ''));
+  } catch (e) {
+    console.error('Fetch refs failed:', e);
+    if (body) body.innerHTML = '<div class="ref-empty">❌ 获取失败: ' + esc(e.message) + '</div>';
+    showToast('❌ 获取引用失败');
+  }
+}
+
+// --- Auto-fetch citations via Semantic Scholar API (free, no key) ---
+async function autoFetchCitations(paperId) {
+  const p = PAPERS.find(x => x.id === paperId); if (!p) return;
+  const doi = extractDOI(p);
+
+  const body = document.getElementById("citesBody");
+  if (body) body.innerHTML = '<div class="ref-empty">⏳ 正在从 Semantic Scholar 获取被引列表...</div>';
+
+  try {
+    let cites = [];
+    // Try DOI first, then title search
+    const lookupId = doi ? ('DOI:' + doi) : null;
+
+    if (lookupId) {
+      const ss = await fetch('https://api.semanticscholar.org/graph/v1/paper/' + encodeURIComponent(lookupId) + '/citations?fields=title,authors,year,externalIds,url&limit=100');
+      if (ss.ok) {
+        const data = await ss.json();
+        cites = (data.data || []).map(c => c.citingPaper).filter(cp => cp && cp.title).map(cp => ({
+          title: cp.title,
+          authors: (cp.authors || []).map(a => a.name).join(', '),
+          year: cp.year || null,
+          doi: (cp.externalIds && cp.externalIds.DOI) || null,
+          url: cp.url || (cp.externalIds && cp.externalIds.DOI ? 'https://doi.org/' + cp.externalIds.DOI : null)
+        }));
+      }
+    }
+
+    // Fallback: search by title
+    if (!cites.length) {
+      const searchUrl = 'https://api.semanticscholar.org/graph/v1/paper/search?query=' + encodeURIComponent(p.title) + '&limit=1&fields=citations';
+      const sr = await fetch(searchUrl);
+      if (sr.ok) {
+        const sd = await sr.json();
+        if (sd.data && sd.data[0] && sd.data[0].paperId) {
+          const foundId = sd.data[0].paperId;
+          const ss2 = await fetch('https://api.semanticscholar.org/graph/v1/paper/' + foundId + '/citations?fields=title,authors,year,externalIds,url&limit=100');
+          if (ss2.ok) {
+            const data2 = await ss2.json();
+            cites = (data2.data || []).map(c => c.citingPaper).filter(cp => cp && cp.title).map(cp => ({
+              title: cp.title,
+              authors: (cp.authors || []).map(a => a.name).join(', '),
+              year: cp.year || null,
+              doi: (cp.externalIds && cp.externalIds.DOI) || null,
+              url: cp.url || (cp.externalIds && cp.externalIds.DOI ? 'https://doi.org/' + cp.externalIds.DOI : null)
+            }));
+          }
+        }
+      }
+    }
+
+    if (!cites.length) {
+      if (body) body.innerHTML = '<div class="ref-empty">未找到被引数据' + (doi ? '' : '<br><small>提示：添加 DOI 可提高获取成功率</small>') + '</div>';
+      showToast('未找到被引数据');
+      return;
+    }
+
+    // Deduplicate
+    const seen = new Set();
+    cites = cites.filter(c => {
+      const key = c.title.toLowerCase().replace(/[^a-z0-9]/g, '').substring(0, 40);
+      if (seen.has(key)) return false;
+      seen.add(key); return true;
+    });
+
+    // Save
+    if (!p.citations) p.citations = [];
+    let added = 0;
+    cites.forEach(c => {
+      const exists = p.citations.some(ec => ec.title.toLowerCase().replace(/[^a-z0-9]/g,'').substring(0,30) === c.title.toLowerCase().replace(/[^a-z0-9]/g,'').substring(0,30));
+      if (!exists) { p.citations.push(c); added++; }
+    });
+    p.updatedAt = Date.now();
+    savePapers(PAPERS); window._PAPERS_REF = PAPERS;
+    renderPaperDetail(paperId);
+    debouncedPush("获取被引文章");
+    showToast('✅ 获取到 ' + cites.length + ' 篇被引文章' + (added < cites.length ? '（' + (cites.length - added) + ' 篇已存在）' : ''));
+  } catch (e) {
+    console.error('Fetch citations failed:', e);
+    if (body) body.innerHTML = '<div class="ref-empty">❌ 获取失败: ' + esc(e.message) + '</div>';
+    showToast('❌ 获取被引失败');
+  }
+}
+
+// --- Manual add/remove ---
+function removeRef(paperId, type, idx) {
+  const p = PAPERS.find(x => x.id === paperId);
+  if (!p || !p[type] || !p[type][idx]) return;
+  if (!confirm('删除 "' + p[type][idx].title + '"?')) return;
+  p[type].splice(idx, 1);
+  p.updatedAt = Date.now();
+  savePapers(PAPERS);
+  renderPaperDetail(paperId);
+  debouncedPush("删除引用/被引");
+}
+
+let _addRefPaperId = null, _addRefType = null;
+function openAddRefModal(paperId, type) {
+  _addRefPaperId = paperId; _addRefType = type;
+  ["arTitle","arAuthors","arYear","arUrl"].forEach(id => document.getElementById(id).value = "");
+  document.getElementById("arError").style.display = "none";
+  document.getElementById("addRefModalTitle").textContent = type === "references" ? "添加引用文章" : "添加被引文章";
+  showModal("addRefModal");
+}
+
+function submitAddRef() {
+  const title = document.getElementById("arTitle").value.trim();
+  if (!title) { document.getElementById("arError").textContent = "标题不能为空"; document.getElementById("arError").style.display = "block"; return; }
+  const p = PAPERS.find(x => x.id === _addRefPaperId); if (!p) return;
+  if (!p[_addRefType]) p[_addRefType] = [];
+  p[_addRefType].push({
+    title: title,
+    authors: document.getElementById("arAuthors").value.trim(),
+    year: parseInt(document.getElementById("arYear").value) || null,
+    url: document.getElementById("arUrl").value.trim() || null
+  });
+  p.updatedAt = Date.now(); savePapers(PAPERS);
+  closeModal("addRefModal"); renderPaperDetail(_addRefPaperId);
+  debouncedPush("添加引用/被引"); showToast("✅ 已添加");
+}
+
+// ==================== ADD WORD ====================
+async function openAddWordModal() {
+  ["awWord","awMeaning","awContext"].forEach(id=>document.getElementById(id).value="");
+  document.getElementById("awError").style.display="none";
+  const sel=document.getElementById("awCategory"); sel.innerHTML='<option>加载中...</option>';
+  showModal("addWordModal");
+  try { const cats=await loadVocabCategories(); sel.innerHTML=cats.length?cats.map(c=>'<option value="'+esc(c.id)+'">'+c.emoji+' '+esc(c.title)+'</option>').join(""):'<option>需先连接云同步</option>'; } catch(e) { sel.innerHTML='<option>加载失败</option>'; }
+}
+async function submitAddWord() {
+  const w=document.getElementById("awWord").value.trim(),m=document.getElementById("awMeaning").value.trim(),c=document.getElementById("awContext").value.trim(),cat=document.getElementById("awCategory").value,err=document.getElementById("awError");
+  if(!w||!m){err.textContent="单词和释义必填";err.style.display="block";return;} if(!cat){err.textContent="请选择分类";err.style.display="block";return;} err.style.display="none";
+  try { await addWordToVocab(w,m,c,cat); closeModal("addWordModal"); showToast("📚 已添加: "+w); } catch(e) { err.textContent=e.message; err.style.display="block"; }
+}
+
+// ==================== PDF 迁移（旧方案 → 新方案）====================
+// 自动检测旧方案的 PDF（存在主 Gist 里的 fsi_pdf_xxx.b64 文件），
+// 从本地 IndexedDB 读出来，重新上传到独立私密 Gist，然后清理旧文件。
+async function migratePdfsToNewScheme() {
+  if (!isGHConnected()) return;
+  // 找出需要迁移的论文：有 hasPdf 但没有 pdfGistId，也不在论文仓库里
+  var toMigrate = PAPERS.filter(function(p) { return p.hasPdf && !p.pdfGistId && !p.repoPath; });
+  if (toMigrate.length === 0) return;
+
+  console.log("[pdf-migrate] Found " + toMigrate.length + " papers to migrate");
+  var migrated = 0;
+
+  for (var i = 0; i < toMigrate.length; i++) {
+    var paper = toMigrate[i];
+    try {
+      // 从本地 IndexedDB 读取 PDF blob
+      var blob = await loadPdfBlob(paper.id);
+      if (!blob) {
+        console.log("[pdf-migrate] Skipping " + paper.id + " — no local blob (will migrate from another device)");
+        continue;
+      }
+
+      console.log("[pdf-migrate] Migrating: " + paper.title + " (" + (blob.size/1024/1024).toFixed(1) + " MB)");
+
+      // 上传到新的独立私密 Gist
+      var b64 = await _blobToBase64(blob);
+      var gist = await ghAPI("https://api.github.com/gists", {
+        method: "POST",
+        body: JSON.stringify({
+          description: "FSI PDF: " + paper.id,
+          public: false,
+          files: { "pdf.b64": { content: b64 } }
+        })
+      });
+
+      paper.pdfGistId = gist.id;
+      paper.updatedAt = Date.now();
+      migrated++;
+      console.log("[pdf-migrate] ✅ " + paper.title + " → gist " + gist.id);
+
+      // 清理旧文件（静默）
+      _cleanupOldPdfFile(paper.id);
+    } catch(e) {
+      console.warn("[pdf-migrate] Failed for " + paper.id + ":", e);
+    }
+  }
+
+  if (migrated > 0) {
+    savePapers(PAPERS);
+    debouncedPush("PDF迁移");
+    showToast("☁️ 已迁移 " + migrated + " 个 PDF 到新存储方案");
+  }
+
+  // 额外清理：检查主 Gist 里是否有残留的 fsi_pdf_*.b64 文件
+  try {
+    var gistId = getGHGistId();
+    var mainGist = await ghAPI("https://api.github.com/gists/" + gistId);
+    var filesToDelete = {};
+    var hasOldFiles = false;
+    for (var fname in mainGist.files) {
+      if (fname.startsWith("fsi_pdf_") && fname.endsWith(".b64")) {
+        filesToDelete[fname] = null;
+        hasOldFiles = true;
+      }
+    }
+    if (hasOldFiles) {
+      console.log("[pdf-migrate] Cleaning up old PDF files from main Gist:", Object.keys(filesToDelete));
+      await ghAPI("https://api.github.com/gists/" + gistId, {
+        method: "PATCH",
+        body: JSON.stringify({ files: filesToDelete })
+      });
+      console.log("[pdf-migrate] ✅ Main Gist cleaned");
+    }
+  } catch(e) { console.warn("[pdf-migrate] Cleanup failed:", e); }
+}
+
+// ==================== INIT ====================
+(async function init() {
+  renderNavTabs("reader");
+  setupModalOverlayClose();
+  FolderManager.init(document.getElementById("folderTree"), {
+    onFilterChange: () => renderPaperList()
+  });
+  // Auto-create "Introduction 叙事链" folder if papers reference it
+  const INTRO_FOLDER_ID = "f_intro_narrative";
+  if (PAPERS.some(p => p.folderId === INTRO_FOLDER_ID) && !FolderManager.getFolders().some(f => f.id === INTRO_FOLDER_ID)) {
+    const folders = FolderManager.getFolders();
+    folders.push({ id: INTRO_FOLDER_ID, name: "Introduction 叙事链", emoji: "📖", order: folders.length });
+    FolderManager.loadFolders(folders);
+    const wangPaper = PAPERS.find(p => p.id === "paper_wang_2022_jfm");
+    if (wangPaper && !wangPaper.folderId) { wangPaper.folderId = INTRO_FOLDER_ID; savePapers(PAPERS); }
+  }
+  FolderManager.renderFolderTree(PAPERS);
+  updateStats();
+  renderSortFilterBar();
+  renderPaperList();
+  PAPERS.length > 0 ? selectPaper(PAPERS[0].id) : renderWelcome();
+  await initSync();
+  // 同步初始化后，自动迁移旧方案 PDF（静默后台执行）
+  setTimeout(migratePdfsToNewScheme, 3000);
+})();
+</script>
+<script src="shared/reader-controls.js?v=1798577456"></script>
+<script src="shared/reader-tag-drag.js?v=1798577456"></script>
+<script src="shared/reader-experience.js?v=1798577456"></script>
+</body>
+</html>

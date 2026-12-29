@@ -141,6 +141,30 @@ const PaperRepo = (function () {
     return name === title || (name.length >= MIN_PREFIX_LEN && title.startsWith(name));
   }
 
+  // 从文件名猜标题、作者、年份。认得 "作者_年份_标题" 和 "年份_标题"，其余整个当标题。
+  function describeFile(path) {
+    const base = path.split("/").pop().replace(/\.pdf$/i, "").normalize("NFC");
+    const clean = s => s.replace(/_+/g, " ").replace(/\s+/g, " ").trim();
+    let m = base.match(/^(\p{L}[\p{L}'-]*)_((?:19|20)\d{2})_(.+)$/u);
+    if (m) return { title: clean(m[3]), authors: m[1], year: parseInt(m[2]) };
+    m = base.match(/^((?:19|20)\d{2})[_\s-]+(.+)$/);
+    if (m) return { title: clean(m[2]), authors: "", year: parseInt(m[1]) };
+    return { title: clean(base), authors: "", year: null };
+  }
+
+  // 目录里有没有看起来是同一篇的论文（可能是另一个版本）。只用来提醒，由使用者决定。
+  function findSimilar(papers, path) {
+    const words = s => new Set((s || "").normalize("NFKC").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 3));
+    const f = describeFile(path), fw = words(f.title);
+    return papers.find(p => {
+      if (nameMatches(p, path)) return true;
+      if (f.year && p.year && Math.abs(f.year - p.year) > 1) return false;
+      const pw = words(p.title), small = Math.min(fw.size, pw.size);
+      if (small < 2) return false;
+      return [...fw].filter(w => pw.has(w)).length / small >= 0.6;
+    }) || null;
+  }
+
   // size: { exact } 是 PDF 字节数，{ b64 } 是 base64 后的长度（只能定到 3 字节以内）
   function sizeMatches(size, fileSize) {
     if (size.exact) return fileSize === size.exact;
@@ -200,7 +224,7 @@ const PaperRepo = (function () {
   }
 
   // ---------- 设置界面 ----------
-  // hooks: { runMatch() -> { result, files, titles, notes }, assign(id, path) }
+  // hooks: { runMatch() -> { result, titles, similar, notes }, assign(id, path), addFiles(paths) -> 加入的篇数 }
   let hooks = {};
   function init(h) { hooks = h || {}; }
 
@@ -254,6 +278,7 @@ const PaperRepo = (function () {
     box.appendChild(el("div", { className: "paper-repo-buttons" }, buttons));
     box.appendChild(status);
     box.appendChild(el("div", { id: "prReview", className: "paper-repo-review" }));
+    box.appendChild(el("div", { id: "prUnused" }));
   }
 
   function showError(err, msg) { err.textContent = msg; err.style.display = msg ? "block" : "none"; }
@@ -289,6 +314,7 @@ const PaperRepo = (function () {
         (r.noPdf.length ? "，本来就没有 PDF 的 " + r.noPdf.length + " 篇" : "") +
         "。仓库里有 " + r.unusedFiles.length + " 个文件不在论文目录里。" + (m.notes || []).join("");
       renderReview(r, m.titles);
+      renderUnused(r.unusedFiles, m.similar);
     } catch (e) {
       showError(err, e.message);
     }
@@ -323,5 +349,38 @@ const PaperRepo = (function () {
     });
   }
 
-  return { init, getConfig, isConfigured, parseRepo, check, listPdfs, fetchPdf, matchPapers, renderSettings };
+  // 仓库里有、目录里没有的文件，勾选后加入目录
+  function renderUnused(files, similar) {
+    const box = document.getElementById("prUnused");
+    if (!box) return;
+    box.textContent = "";
+    if (!files.length) return;
+    const checks = [];
+    const list = el("div", { className: "paper-repo-review" }, files.map(path => {
+      const check = el("input", { type: "checkbox", value: path, checked: !similar[path] });
+      checks.push(check);
+      const text = el("span", {}, [el("span", { className: "paper-repo-title", textContent: path })]);
+      if (similar[path]) text.appendChild(el("span", { className: "paper-repo-hint", textContent: "目录里可能已有：" + similar[path] }));
+      return el("label", { className: "paper-repo-row paper-repo-check" }, [check, text]);
+    }));
+    const add = el("button", { className: "btn primary", id: "prAdd" });
+    const update = () => {
+      const n = checks.filter(c => c.checked).length;
+      add.textContent = "加入选中的 " + n + " 篇";
+      add.disabled = !n;
+    };
+    list.onchange = update;
+    add.onclick = () => {
+      const picked = checks.filter(c => c.checked).map(c => c.value);
+      const n = hooks.addFiles(picked);
+      renderUnused(files.filter(f => !picked.includes(f)), similar);
+      showToast("✅ 已加入 " + n + " 篇");
+    };
+    update();
+    box.appendChild(el("p", { className: "paper-repo-hint", textContent: "这些文件还不在论文目录里。勾选后加入，标题先按文件名填，之后可以编辑。" }));
+    box.appendChild(list);
+    box.appendChild(el("div", { className: "paper-repo-buttons" }, [add]));
+  }
+
+  return { describeFile, findSimilar, init, getConfig, isConfigured, parseRepo, check, listPdfs, fetchPdf, matchPapers, renderSettings };
 })();

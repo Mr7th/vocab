@@ -527,3 +527,6 @@ body.dragging-category-tag #mainContent.tag-drop-target::after {
 .paper-repo-title { font-size: 12px; color: #f1f5f9; }
 .paper-repo-pick { display: flex; gap: 8px; }
 .paper-repo-pick select { min-width: 0; }
+.modal label.paper-repo-check { display: flex; gap: 8px; align-items: flex-start; margin: 0; cursor: pointer; }
+.modal .paper-repo-check input { width: auto; flex-shrink: 0; margin-top: 3px; }
+.paper-repo-check span { display: block; overflow-wrap: anywhere; }
